@@ -42,9 +42,9 @@ Réalisé : `gateway/registry.py`, endpoints `POST /registry/register` et `GET /
 
 | Test | Capture | Résultat |
 |---|---|---|
-| à compléter par Ibtissam | | |
-
-Captures attendues : enregistrement de `catalog-service` (POST), consultation de la liste (GET), enregistrement invalide (champ manquant, `400`).
+| Enregistrement de `catalog-service` (POST) | `ibtissam-registry-register-200.png` | 200, `Service 'catalog-service' registered successfully` |
+| Consultation des services enregistrés (GET) | `ibtissam-registry-services-200.png` | 200, `catalog-service` listé avec `http://localhost:8082` |
+| Enregistrement invalide (champ manquant) | `ibtissam-registry-register-400.png` | 400, `{"message": "Both 'name' and 'address' are required"}` |
 
 ---
 
