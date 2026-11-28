@@ -7,6 +7,7 @@ import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from registry import router as registry_router
 
 app = FastAPI(title="API Gateway", version="1.0.0")
 
@@ -65,7 +66,7 @@ def resolve(service_name: str):
 def health():
     return {"service": "gateway", "status": "UP"}
 
-
+app.include_router(registry_router)
 @app.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE"],

@@ -22,3 +22,10 @@ python -m uvicorn main:app --port 8080 --reload
 
 La gateway conserve la méthode, le body, les paramètres d'URL et les headers, et renvoie le statut et le body du service. Service injoignable : `503`. Route inconnue : `404`.
 Format d'erreur : `{ "message": "..." }`.
+
+## Service Registry
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| POST | `/registry/register` | Enregistre un service (`{"name": "catalog-service", "address": "http://localhost:8082"}`) |
+| GET | `/registry/services` | Retourne tous les services enregistrés et leurs adresses |
