@@ -29,3 +29,31 @@ Format d'erreur : `{ "message": "..." }`.
 |---|---|---|
 | POST | `/registry/register` | Enregistre un service (`{"name": "catalog-service", "address": "http://localhost:8082"}`) |
 | GET | `/registry/services` | Retourne tous les services enregistrés et leurs adresses |
+
+### Enregistrement des 6 services
+
+Le registre est **en mémoire** : il est vide à chaque démarrage de la gateway. Ce script enregistre les 6 services puis relit le registre pour vérifier.
+
+```powershell
+.\register_all.ps1                 # les 6 services sur leurs ports de départ
+```
+
+```bash
+python register_all.py             # équivalent multiplateforme, sans dépendance
+```
+
+Mettre à jour une seule adresse, par exemple après la relocation du Catalog sur le port 9192 :
+
+```powershell
+.\register_all.ps1 -Only catalog-service -Address http://localhost:9192
+```
+
+```bash
+python register_all.py --only catalog-service --address http://localhost:9192
+```
+
+Options : `-GatewayUrl` / `--gateway` pour viser une autre gateway que `http://localhost:8080`. Le script échoue proprement si la gateway n'est pas démarrée.
+
+## Frontend
+
+Le frontend n'utilise plus qu'une seule adresse. Dans `src/config/backend.js`, tous les `API_URLS` pointent vers `http://localhost:8080`. Ce fichier n'est pas commité : il reste local à chaque membre. Aucun composant React n'a été modifié.
