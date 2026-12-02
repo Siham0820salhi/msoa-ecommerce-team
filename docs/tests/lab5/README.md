@@ -62,10 +62,19 @@ Captures attendues : `GET /products` avec Catalog non enregistré (`503`), aprè
 
 ## Hasnae EL MIR : frontend via la gateway
 
-Réalisé : `API_URLS` du frontend pointant vers `http://localhost:8080`, script d'enregistrement des services, comparaison direct contre gateway.
+Réalisé : `API_URLS` du frontend pointant vers `http://localhost:8080`, script d'enregistrement des services (`gateway/register_all.ps1` et `register_all.py`), comparaison direct contre gateway.
+
+Transcription complète et reproductible des tests : [`hassnaa-comparaison.md`](hassnaa-comparaison.md).
 
 | Test | Capture | Résultat |
 |---|---|---|
-| à compléter par Hassnaa | | |
+| Enregistrement des 6 services (script) | `hassnaa-register-all.png` | 6 × 200, puis les 6 adresses dans `GET /registry/services` |
+| Mise à jour d'une seule adresse (`-Only`) | `hassnaa-register-only-9192.png` | 200, `catalog-service -> http://localhost:9192` |
+| Catalog : direct contre gateway | `hassnaa-compare-catalog.png` | 200 = 200, body identique |
+| Inventory : direct contre gateway | `hassnaa-compare-inventory.png` | 200 = 200, body identique |
+| Page Products via la gateway | `hassnaa-frontend-products.png` | produits affichés, `BACKEND_MODE.CATALOG = "rest"` |
+| Onglet Réseau du navigateur | `hassnaa-frontend-network.png` | une seule adresse appelée : `localhost:8080` |
 
-Captures attendues : page Products affichée via la gateway, comparaison d'au moins deux services (direct contre gateway), script d'enregistrement.
+Comparaisons vérifiées statut + body octet par octet (6 cas, tous identiques) : liste des produits, un produit, produit inexistant (404 transmis), Catalog v2, stock Inventory, POST avec body.
+
+`src/config/backend.js` **n'est pas commité** : il reste local à chaque membre, qui choisit ses modes `mock` / `rest` selon les services qu'il fait tourner.
