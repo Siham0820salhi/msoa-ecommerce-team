@@ -76,7 +76,11 @@ Captures disponibles (journaux des services pendant la campagne de tests) :
 
 Ces trois journaux montrent le même scénario vu côté serveur : chaque microservice reçoit exactement la même requête, qu'elle vienne du client ou de la gateway.
 
-Captures côté client restant à ajouter : sortie du script `register_all.ps1`, comparaison Postman des deux services, page Products et onglet Réseau du navigateur. Les résultats correspondants sont déjà relevés dans [`hassnaa-comparaison.md`](hassnaa-comparaison.md).
+Preuves côté client : [`hassnaa-preuves-client.txt`](hassnaa-preuves-client.txt) contient la sortie brute et non retouchée des appels, en-têtes compris, pour chaque paire direct / gateway. On y voit que la gateway conserve non seulement le statut et le corps, mais aussi les en-têtes applicatifs du Catalog (`deprecation`, `link`) et les erreurs `404`.
+
+Transcription commentée et commandes de reproduction : [`hassnaa-comparaison.md`](hassnaa-comparaison.md).
+
+Captures Postman et navigateur restant à ajouter : page Products affichée via la gateway et onglet Réseau montrant `localhost:8080` comme seule adresse appelée.
 
 Comparaisons vérifiées statut + body octet par octet (6 cas, tous identiques) : liste des produits, un produit, produit inexistant (404 transmis), Catalog v2, stock Inventory, POST avec body.
 

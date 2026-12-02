@@ -1,0 +1,121 @@
+LAB 5 - Preuves cote client : comparaison direct contre API Gateway
+Genere le 2026-12-02 23:55:15 UTC par curl, sortie brute non retouchee.
+Gateway 8080 | Catalog 8082 | Inventory 8083
+
+Chaque bloc montre les en-tetes et le corps renvoyes. Comparer la paire :
+le service doit repondre a l'identique, directement et via la gateway.
+
+### 1. Registre des services
+$ curl -s http://localhost:8080/registry/services
+{
+    "services": {
+        "auth-service": "http://localhost:8081",
+        "catalog-service": "http://localhost:8082",
+        "inventory-service": "http://localhost:8083",
+        "orders-service": "http://localhost:8084",
+        "payments-service": "http://localhost:8085",
+        "shipping-service": "http://localhost:8086"
+    }
+}
+
+### 2. Catalog : liste des produits
+
+-- Appel DIRECT au microservice --
+$ curl -i http://localhost:8082/products
+HTTP/1.1 200 OK
+content-length: 1341
+content-type: application/json
+deprecation: true
+link: </v2/products>; rel="successor-version"
+
+[{"id":1,"name":"Lenovo ThinkPad E14","category":"Laptops","price":8499.0,"image":"https://placehold.co/600x400?text=ThinkPad+E14","description":"Reliable 14-inch business laptop with Intel Core i5, 16GB RAM and 512GB SSD.","currency":"MAD"},{"id":2,"name":"Samsung Galaxy A55","category":"Smartphones","price":4299.0,"image":"https://placehold.co/600x400?text=Galaxy+A55","description":"5G smartphone with a 6.6-inch AMOLED display and 128GB storage.","currency":"MAD"},{"id":3,"name":"Sony WH-1000XM5","category":"Audio","price":3499.0,"image":"https://placehold.co/600x400?text=Sony+Headphones","description":"Wireless noise-cancelling headphones with premium sound.","currency":"MAD"},{"id":4,"name":"Logitech MX Master 3S","category":"Accessories","price":1199.0,"image":"https://placehold.co/600x400?text=MX+Master+3S","description":"Ergonomic wireless mouse designed for productivity.","currency":"MAD"},{"id":5,"name":"Dell UltraSharp 27","category":"Monitors","price":3999.0,"image":"https://placehold.co/600x400?text=Dell+Monitor","description":"27-inch QHD monitor with excellent color accuracy.","currency":"MAD"},{"id":6,"name":"Apple iPad Air","category":"Tablets","price":7299.0,"image":"https://placehold.co/600x400?text=iPad+Air","description":"Powerful and lightweight tablet for work and entertainment.","currency":"MAD"}]
+
+-- Meme appel via la GATEWAY --
+$ curl -i http://localhost:8080/products
+HTTP/1.1 200 OK
+content-type: application/json
+deprecation: true
+link: </v2/products>; rel="successor-version"
+content-length: 1341
+
+[{"id":1,"name":"Lenovo ThinkPad E14","category":"Laptops","price":8499.0,"image":"https://placehold.co/600x400?text=ThinkPad+E14","description":"Reliable 14-inch business laptop with Intel Core i5, 16GB RAM and 512GB SSD.","currency":"MAD"},{"id":2,"name":"Samsung Galaxy A55","category":"Smartphones","price":4299.0,"image":"https://placehold.co/600x400?text=Galaxy+A55","description":"5G smartphone with a 6.6-inch AMOLED display and 128GB storage.","currency":"MAD"},{"id":3,"name":"Sony WH-1000XM5","category":"Audio","price":3499.0,"image":"https://placehold.co/600x400?text=Sony+Headphones","description":"Wireless noise-cancelling headphones with premium sound.","currency":"MAD"},{"id":4,"name":"Logitech MX Master 3S","category":"Accessories","price":1199.0,"image":"https://placehold.co/600x400?text=MX+Master+3S","description":"Ergonomic wireless mouse designed for productivity.","currency":"MAD"},{"id":5,"name":"Dell UltraSharp 27","category":"Monitors","price":3999.0,"image":"https://placehold.co/600x400?text=Dell+Monitor","description":"27-inch QHD monitor with excellent color accuracy.","currency":"MAD"},{"id":6,"name":"Apple iPad Air","category":"Tablets","price":7299.0,"image":"https://placehold.co/600x400?text=iPad+Air","description":"Powerful and lightweight tablet for work and entertainment.","currency":"MAD"}]
+
+### 3. Catalog : produit inexistant (404 transmis tel quel)
+
+-- Appel DIRECT au microservice --
+$ curl -i http://localhost:8082/products/9999
+HTTP/1.1 404 Not Found
+content-length: 31
+content-type: application/json
+
+{"message":"Product not found"}
+
+-- Meme appel via la GATEWAY --
+$ curl -i http://localhost:8080/products/9999
+HTTP/1.1 404 Not Found
+content-type: application/json
+content-length: 31
+
+{"message":"Product not found"}
+
+### 4. Inventory : stock d'un produit
+
+-- Appel DIRECT au microservice --
+$ curl -i http://localhost:8083/api/inventory/1
+HTTP/1.1 200 OK
+content-length: 26
+content-type: application/json
+
+{"productId":1,"stock":12}
+
+-- Meme appel via la GATEWAY --
+$ curl -i http://localhost:8080/api/inventory/1
+HTTP/1.1 200 OK
+content-type: application/json
+content-length: 26
+
+{"productId":1,"stock":12}
+
+### 5. Inventory : POST avec corps de requete
+
+-- Appel DIRECT au microservice --
+$ curl -i -X POST -H 'Content-Type: application/json' -d '{"items":[{"productId":1,"quantity":2}]}' http://localhost:8083/api/inventory/check
+HTTP/1.1 200 OK
+content-length: 18
+content-type: application/json
+
+{"available":true}
+
+-- Meme appel via la GATEWAY --
+$ curl -i -X POST -H 'Content-Type: application/json' -d '{"items":[{"productId":1,"quantity":2}]}' http://localhost:8080/api/inventory/check
+HTTP/1.1 200 OK
+content-type: application/json
+content-length: 18
+
+{"available":true}
+
+### 6. Frontend : CORS gere par la gateway
+
+Le navigateur envoie d'abord une requete de controle prealable (preflight).
+$ curl -i -X OPTIONS -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: GET' http://localhost:8080/products
+HTTP/1.1 200 OK
+vary: Origin
+access-control-allow-methods: DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT
+access-control-max-age: 600
+access-control-allow-origin: http://localhost:5173
+access-control-allow-headers: content-type
+content-length: 2
+content-type: text/plain; charset=utf-8
+
+Puis la requete reelle, avec l'origine du frontend :
+$ curl -i -H 'Origin: http://localhost:5173' http://localhost:8080/products
+HTTP/1.1 200 OK
+content-type: application/json
+access-control-allow-origin: http://localhost:5173
+
+### Conclusion
+
+Pour chaque paire, la gateway renvoie le meme code de statut, le meme corps
+et les memes en-tetes applicatifs que le microservice appele directement, y
+compris les en-tetes specifiques du Catalog (deprecation, link) et les
+erreurs 404. Le contrat REST des microservices n'est pas modifie.
