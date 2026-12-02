@@ -66,14 +66,17 @@ Réalisé : `API_URLS` du frontend pointant vers `http://localhost:8080`, script
 
 Transcription complète et reproductible des tests : [`hassnaa-comparaison.md`](hassnaa-comparaison.md).
 
+Captures disponibles (journaux des services pendant la campagne de tests) :
+
 | Test | Capture | Résultat |
 |---|---|---|
-| Enregistrement des 6 services (script) | `hassnaa-register-all.png` | 6 × 200, puis les 6 adresses dans `GET /registry/services` |
-| Mise à jour d'une seule adresse (`-Only`) | `hassnaa-register-only-9192.png` | 200, `catalog-service -> http://localhost:9192` |
-| Catalog : direct contre gateway | `hassnaa-compare-catalog.png` | 200 = 200, body identique |
-| Inventory : direct contre gateway | `hassnaa-compare-inventory.png` | 200 = 200, body identique |
-| Page Products via la gateway | `hassnaa-frontend-products.png` | produits affichés, `BACKEND_MODE.CATALOG = "rest"` |
-| Onglet Réseau du navigateur | `hassnaa-frontend-network.png` | une seule adresse appelée : `localhost:8080` |
+| Enregistrement et routage, vus par la gateway | `hassnaa-gateway-log-registry-routing.png` | 6 × `POST /registry/register` 200, `GET /registry/services` 200, puis `GET /products` et `GET /api/inventory/1` routés en 200 |
+| Catalog : requête directe puis via la gateway | `hassnaa-catalog-log-direct-vs-gateway.png` | deux `GET /products` 200 : l'appel direct et celui transmis par la gateway |
+| Inventory : requête directe puis via la gateway | `hassnaa-inventory-log-direct-vs-gateway.png` | deux `GET /api/inventory/1` 200 : l'appel direct et celui transmis par la gateway |
+
+Ces trois journaux montrent le même scénario vu côté serveur : chaque microservice reçoit exactement la même requête, qu'elle vienne du client ou de la gateway.
+
+Captures côté client restant à ajouter : sortie du script `register_all.ps1`, comparaison Postman des deux services, page Products et onglet Réseau du navigateur. Les résultats correspondants sont déjà relevés dans [`hassnaa-comparaison.md`](hassnaa-comparaison.md).
 
 Comparaisons vérifiées statut + body octet par octet (6 cas, tous identiques) : liste des produits, un produit, produit inexistant (404 transmis), Catalog v2, stock Inventory, POST avec body.
 
