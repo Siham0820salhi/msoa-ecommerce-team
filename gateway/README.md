@@ -20,7 +20,9 @@ python -m uvicorn main:app --port 8080 --reload
 | `/api/payments` | payments-service | 8085 |
 | `/api/shipments` | shipping-service | 8086 |
 
-La gateway conserve la méthode, le body, les paramètres d'URL et les headers, et renvoie le statut et le body du service. Service injoignable : `503`. Route inconnue : `404`.
+Les ports ci-dessus sont les adresses de départ. Ils ne sont plus écrits dans la gateway : elle résout chaque nom logique dans le registre avant chaque requête (routage dynamique). Un service doit donc être enregistré avant de recevoir des requêtes.
+
+La gateway conserve la méthode, le body, les paramètres d'URL et les headers, et renvoie le statut et le body du service. Service non enregistré : `503` (`Service not registered: <nom>`). Service enregistré mais injoignable : `503` (`Service unavailable: <nom>`). Route inconnue : `404`.
 Format d'erreur : `{ "message": "..." }`.
 
 ## Service Registry
