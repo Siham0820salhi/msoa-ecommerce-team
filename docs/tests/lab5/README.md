@@ -73,6 +73,7 @@ Captures disponibles (journaux des services pendant la campagne de tests) :
 | Enregistrement et routage, vus par la gateway | `hassnaa-gateway-log-registry-routing.png` | 6 × `POST /registry/register` 200, `GET /registry/services` 200, puis `GET /products` et `GET /api/inventory/1` routés en 200 |
 | Catalog : requête directe puis via la gateway | `hassnaa-catalog-log-direct-vs-gateway.png` | deux `GET /products` 200 : l'appel direct et celui transmis par la gateway |
 | Inventory : requête directe puis via la gateway | `hassnaa-inventory-log-direct-vs-gateway.png` | deux `GET /api/inventory/1` 200 : l'appel direct et celui transmis par la gateway |
+| Trafic du navigateur vu par la gateway | `hassnaa-gateway-log-frontend-traffic.png` | `OPTIONS /products` (contrôle préalable CORS) puis `GET /products` 200, émis par le navigateur : le frontend passe bien par le port 8080 |
 
 Ces trois journaux montrent le même scénario vu côté serveur : chaque microservice reçoit exactement la même requête, qu'elle vienne du client ou de la gateway.
 
