@@ -50,13 +50,24 @@ Réalisé : `gateway/registry.py`, endpoints `POST /registry/register` et `GET /
 
 ## Zineb ABRABRI : routage dynamique et relocation
 
-Réalisé : la gateway résout les adresses par nom logique via le registre, `503` si le service n'est pas enregistré, relocation de Catalog sur le port 9192.
+Réalisé : `resolve()` dans `gateway/main.py` interroge le registre (`gateway/registry.py`) avant chaque requête, à la place du dictionnaire d'adresses statiques, qui a été supprimé. Service non enregistré : `503`. Relocation de Catalog du port 8082 vers le port 9192 sans modifier ni redémarrer la gateway, et sans toucher au frontend.
 
-| Test | Capture | Résultat |
-|---|---|---|
-| à compléter par Zineb | | |
+Les tests se font dans cet ordre, sur une gateway qui vient de démarrer (registre vide). Toutes les requêtes passent par `http://localhost:8080`.
 
-Captures attendues : `GET /products` avec Catalog non enregistré (`503`), après enregistrement sur 8082 (`200`), après relocation sur 9192 et nouvel enregistrement (`200`, sans modifier la gateway ni le frontend).
+| # | Test | Capture | Résultat |
+|---|---|---|---|
+| 1 | Registre vide au démarrage : `GET /registry/services` | `zineb-registry-empty.png` | 200, `{"services":{}}` |
+| 2 | Catalog non enregistré : `GET /products` | `zineb-products-503-not-registered.png` | 503, `{"message":"Service not registered: catalog-service"}` |
+| 3 | Enregistrement de Catalog sur 8082 : `POST /registry/register` | `zineb-register-catalog-8082.png` | 200, `address: http://localhost:8082` |
+| 4 | Catalog enregistré : `GET /products` | `zineb-products-200-8082.png` | 200, liste des produits |
+| 5 | Catalog relancé sur 9192, registre pas encore mis à jour : `GET /products` | `zineb-products-503-stale-address.png` | 503, `{"message":"Service unavailable: catalog-service"}` |
+| 6 | Nouvel enregistrement sur 9192 : `POST /registry/register` | `zineb-register-catalog-9192.png` | 200, `address: http://localhost:9192` |
+| 7 | Registre à jour : `GET /registry/services` | `zineb-registry-services-9192.png` | 200, `catalog-service` sur `http://localhost:9192` |
+| 8 | Après relocation : `GET /products` | `zineb-products-200-9192.png` | 200, même liste qu'au test 4, gateway non redémarrée |
+
+Deux `503` différents : `Service not registered` quand le nom logique est absent du registre (test 2), `Service unavailable` quand l'adresse enregistrée ne répond plus (test 5). Le test 5 montre la limite notée dans l'analyse : sans contrôle de santé, une adresse périmée reste en place jusqu'au nouvel enregistrement.
+
+Conséquence pour l'équipe : la gateway ne connaît plus aucune adresse au démarrage. Il faut lancer `python register_all.py` (ou `register_all.ps1`) après chaque démarrage de la gateway.
 
 ---
 

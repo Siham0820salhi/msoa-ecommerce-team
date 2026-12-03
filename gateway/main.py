@@ -1,12 +1,14 @@
 """API Gateway : point d'entrée unique de la plateforme (port 8080).
 
 Rôle : routage uniquement (reverse proxy). Aucune logique métier ici.
-Version 1 : adresses statiques. Le registre (Problème 2) les remplacera.
+Version 2 (LAB 5, Problème 2) : les adresses ne sont plus dans le code.
+La gateway résout chaque nom logique dans le registre avant chaque requête.
 """
 import httpx
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from registry import resolve as registry_resolve
 from registry import router as registry_router
 
 app = FastAPI(title="API Gateway", version="1.0.0")
@@ -30,15 +32,9 @@ ROUTES = [
     ("/api/shipments", "shipping-service"),
 ]
 
-# --- Adresses statiques (remplacées par le registre au Problème 2) ---
-STATIC_ADDRESSES = {
-    "auth-service": "http://localhost:8081",
-    "catalog-service": "http://localhost:8082",
-    "inventory-service": "http://localhost:8083",
-    "orders-service": "http://localhost:8084",
-    "payments-service": "http://localhost:8085",
-    "shipping-service": "http://localhost:8086",
-}
+# --- Aucune adresse ici : elles viennent du registre (gateway/registry.py) ---
+# Un service doit être enregistré via POST /registry/register
+# (ou gateway/register_all.py) avant de recevoir des requêtes.
 
 # En-têtes qu'on ne recopie pas (propres à une connexion, ou gérés ailleurs)
 SKIP_REQUEST_HEADERS = {"host", "content-length", "connection"}
@@ -58,8 +54,13 @@ def find_service(path: str):
 
 
 def resolve(service_name: str):
-    """Retourne l'adresse du service, ou None s'il est inconnu."""
-    return STATIC_ADDRESSES.get(service_name)
+    """Résolution dynamique : interroge le registre à chaque requête.
+
+    Retourne l'adresse actuelle du service, ou None s'il n'est pas enregistré.
+    Aucune mise en cache : une nouvelle adresse est prise en compte dès la
+    requête suivante, sans redémarrer la gateway.
+    """
+    return registry_resolve(service_name)
 
 
 @app.get("/health")
@@ -67,6 +68,8 @@ def health():
     return {"service": "gateway", "status": "UP"}
 
 app.include_router(registry_router)
+
+
 @app.api_route(
     "/{path:path}",
     methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -80,7 +83,7 @@ async def proxy(path: str, request: Request):
     address = resolve(service)
     if address is None:
         return JSONResponse(
-            status_code=503, content={"message": f"Service unavailable: {service}"}
+            status_code=503, content={"message": f"Service not registered: {service}"}
         )
 
     url = address + full_path
