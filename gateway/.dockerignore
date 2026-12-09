@@ -1,0 +1,16 @@
+.env
+.env.*
+*.db
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+README.md
+register_all.py
+register_all.ps1
+*.log
+.git
+.gitignore
+Dockerfile
+.dockerignore
