@@ -3,7 +3,7 @@
 Équipe : SALHI Siham, ESSADIKI Ibtissam, ABRABRI Zineb, EL MIR Hassnae
 
 Page d'accueil du rendu : où trouver chaque élément et comment lancer la plateforme.
-
+      
 ## Documents
 
 | Fichier | Contenu |

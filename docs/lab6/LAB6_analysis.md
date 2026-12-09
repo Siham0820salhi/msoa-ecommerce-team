@@ -78,7 +78,7 @@ Règle fondamentale : aucun endpoint n'a changé. La gateway garde son registre 
 | Shipping | à compléter (Hassnae) |
 
 **b. Services et composants.** Le fichier `docker-compose.yml`, à la racine, ne contient que des `image:`, jamais de `build:`. Aucun code source n'est échangé.
-
+  
 | Composant | Rôle |
 |---|---|
 | `gateway` | Point d'entrée unique, routage et registre de services |
