@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,8 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-DB_PATH = Path(__file__).parent / "inventory.db"
-
+DB_PATH = Path(os.getenv("DB_PATH", Path(__file__).parent / "inventory.db"))
 app = FastAPI(title="Inventory Service", version="1.0.0")
 
 app.add_middleware(

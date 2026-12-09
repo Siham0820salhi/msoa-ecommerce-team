@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -7,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-DB_PATH = Path(__file__).parent / "catalog.db"
+DB_PATH = Path(os.getenv("DB_PATH", Path(__file__).parent / "catalog.db"))
 DEFAULT_CURRENCY = "MAD"
 COLUMNS = "id, name, category, price, image, description"
 
