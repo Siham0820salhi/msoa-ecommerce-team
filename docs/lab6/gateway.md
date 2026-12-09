@@ -46,9 +46,9 @@ Les hôtes doivent être les noms des services dans `docker-compose.yml`.
 
 ```bash
 cd gateway
-docker build -t <user>/msoa-gateway:1.0 .
+docker build -t zinebabrabri/msoa-gateway:1.0 .
 
-docker run --rm -d --name gateway-test -p 8080:8080 <user>/msoa-gateway:1.0
+docker run --rm -d --name gateway-test -p 8080:8080 zinebabrabri/msoa-gateway:1.0
 curl http://localhost:8080/health              # {"service":"gateway","status":"UP"}
 curl http://localhost:8080/registry/services   # les 6 services, sans aucun POST
 curl http://localhost:8080/products            # 503 Service unavailable : Catalog n'est pas lancé, c'est attendu
@@ -58,9 +58,11 @@ docker stop gateway-test
 
 ## Publier
 
+Image publiée le 9 décembre 2026 : `zinebabrabri/msoa-gateway:1.0`.
+
 ```bash
 docker login
-docker push <user>/msoa-gateway:1.0
+docker push zinebabrabri/msoa-gateway:1.0
 ```
 
 ## Point d'attention
@@ -174,13 +176,13 @@ Non. Il n'y a aucun outil de build à écarter de l'image finale. Une deuxième 
 
 ```bash
 cd gateway
-docker build -t <user>/msoa-gateway:1.0 .
+docker build -t zinebabrabri/msoa-gateway:1.0 .
 ```
 
 **b. Lancer un conteneur.**
 
 ```bash
-docker run -d --name gateway -p 8080:8080 <user>/msoa-gateway:1.0
+docker run -d --name gateway -p 8080:8080 zinebabrabri/msoa-gateway:1.0
 ```
 
 **c. Tests des endpoints.**

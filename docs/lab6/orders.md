@@ -43,10 +43,10 @@ La base SQLite est dans `/data`, déclaré comme volume. Les commandes survivent
 
 ```bash
 cd orders
-docker build -t <user>/msoa-orders:1.0 .
+docker build -t zinebabrabri/msoa-orders:1.0 .
 
 # Test isolé : sans les autres services, on coupe l'authentification distante.
-docker run --rm -d --name orders-test -p 8084:8084 -e AUTH_MODE=disabled -v orders-data:/data <user>/msoa-orders:1.0
+docker run --rm -d --name orders-test -p 8084:8084 -e AUTH_MODE=disabled -v orders-data:/data zinebabrabri/msoa-orders:1.0
 curl http://localhost:8084/health        # {"service":"orders","status":"UP"}
 docker exec orders-test ls /data          # orders.db
 docker exec orders-test sh -c "ls -a /app; find /app -name '*.db' -o -name '.env' -o -name __pycache__"
@@ -57,9 +57,11 @@ La dernière commande `docker exec` vérifie qu'il n'y a ni `.env`, ni `.db`, ni
 
 ## Publier
 
+Image publiée le 9 décembre 2026 : `zinebabrabri/msoa-orders:1.0`.
+
 ```bash
 docker login
-docker push <user>/msoa-orders:1.0
+docker push zinebabrabri/msoa-orders:1.0
 ```
 
 ## Réponses aux questions Q4 à Q9 (service Orders)
@@ -187,13 +189,13 @@ Une amélioration possible serait de séparer les dépendances de test (`pytest`
 
 ```bash
 cd orders
-docker build -t <user>/msoa-orders:1.0 .
+docker build -t zinebabrabri/msoa-orders:1.0 .
 ```
 
 **b. Lancer un conteneur.**
 
 ```bash
-docker run -d --name orders -p 8084:8084 -e AUTH_MODE=disabled -v orders-data:/data <user>/msoa-orders:1.0
+docker run -d --name orders -p 8084:8084 -e AUTH_MODE=disabled -v orders-data:/data zinebabrabri/msoa-orders:1.0
 ```
 
 - `-p 8084:8084` publie le port sur la machine hôte.
