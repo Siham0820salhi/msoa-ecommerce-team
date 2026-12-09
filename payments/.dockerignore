@@ -1,0 +1,43 @@
+# Build context exclusions (LAB 6, Q5b).
+#
+# Everything listed here is either useless at runtime, harmful to copy into a
+# shared image, or would defeat Docker's layer cache by changing on every run.
+
+# --- Secrets: must never end up inside a published image -------------------
+.env
+*.pem
+*.key
+
+# --- Local databases: state belongs in a volume, not in the image ----------
+# Copying a developer's payments.db would ship their test data to everyone and
+# hide bugs in the schema initialisation.
+*.db
+*.sqlite
+*.sqlite3
+data/
+
+# --- Python build artefacts: rebuilt inside the image, and platform-specific
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# --- Test and tooling files: not needed to run the service -----------------
+# Keeping them out reduces image size and attack surface. Tests are run on the
+# host (pytest) and against the running container (HTTP).
+tests/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Logs and editor noise -------------------------------------------------
+*.log
+.vscode/
+.idea/
+.DS_Store
+
+# --- Version control: large, and invalidates the cache on every commit -----
+.git/
+.gitignore

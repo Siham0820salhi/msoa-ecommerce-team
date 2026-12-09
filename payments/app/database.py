@@ -2,6 +2,7 @@ import os
 import sqlite3
 from pathlib import Path
 from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
 from app.config import DATABASE_URL, BASE_DIR
@@ -19,6 +20,25 @@ class Base(DeclarativeBase):
     pass
 
 
+def resolve_db_path():
+    """
+    Return the SQLite file the engine actually opens, or None for in-memory.
+
+    LAB 6: init_db() used to hardcode BASE_DIR / "payments.db", which silently
+    diverged from DATABASE_URL. In a container that points the database at a
+    mounted volume, the schema was created inside the image while the engine
+    read the volume, so every query failed with "no such table". Deriving the
+    path from the same URL the engine uses keeps the two in step.
+    """
+    url = make_url(DATABASE_URL)
+    if not url.database or url.database == ":memory:":
+        return None
+    path = Path(url.database)
+    if not path.is_absolute():
+        path = BASE_DIR / path
+    return path
+
+
 def init_db():
     """
     Initialise the SQLite database using the official schema.sql and seed.sql
@@ -26,7 +46,13 @@ def init_db():
     already exist, and the seed row is inserted with INSERT OR IGNORE so that
     re-starts never duplicate data.
     """
-    db_path = BASE_DIR / "payments.db"
+    db_path = resolve_db_path()
+    if db_path is None:
+        # In-memory database (test suite): the schema is created by SQLAlchemy.
+        return
+    # The data directory may be an empty mounted volume on first start.
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
     schema_path = BASE_DIR / "schema.sql"
     seed_path = BASE_DIR / "seed.sql"
 
