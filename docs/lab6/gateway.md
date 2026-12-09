@@ -201,3 +201,13 @@ docker run -d --name gateway -p 8080:8080 zinebabrabri/msoa-gateway:1.0
 Le test « service arrêté » est normal quand la gateway tourne seule : le routage complet se vérifie dans Compose, avec les six microservices.
 
 Ces tests ont été exécutés le 9 décembre 2026 sur l'image construite (234 Mo). Les tests de santé, de registre, de route inconnue, de service arrêté, d'image propre et de redémarrage donnent le résultat attendu, et le conteneur est déclaré `healthy`. La sortie complète est dans `docs/tests/lab6/zineb-build-tests.txt`. Les deux tests d'enregistrement par `POST` ont été vérifiés hors conteneur seulement.
+
+### Captures (Zineb ABRABRI)
+
+Chaque capture porte mon nom dans le nom du fichier, dans le titre de la fenêtre et dans la dernière ligne affichée.
+
+| Question | Capture |
+|---|---|
+| Q9a : build de l'image | ![Build de l'image Gateway](../tests/lab6/zineb-gateway-build.png) |
+| Q9b et Q9c : conteneur et tests des endpoints | ![Conteneur Gateway et tests](../tests/lab6/zineb-gateway-container-tests.png) |
+| Q10a : publication sur Docker Hub | ![Publication sur Docker Hub](../tests/lab6/zineb-dockerhub-push.png) |
