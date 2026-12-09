@@ -1,0 +1,25 @@
+# Secrets and local configuration: never in the image
+.env
+.env.*
+docker.env.example
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+venv/
+.venv/
+
+# Not needed at run time
+tests/
+README.md
+*.log
+.git
+.gitignore
+Dockerfile
+.dockerignore
