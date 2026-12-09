@@ -1,0 +1,10 @@
+{
+  "services": {
+    "auth-service": "http://auth:8081",
+    "catalog-service": "http://catalog:8082",
+    "inventory-service": "http://inventory:8083",
+    "orders-service": "http://orders:8084",
+    "payments-service": "http://payments:8085",
+    "shipping-service": "http://shipping:8086"
+  }
+}

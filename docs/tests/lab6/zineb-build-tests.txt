@@ -1,0 +1,58 @@
+LAB 6 - Zineb ABRABRI - build et tests des images Orders et Gateway (9 decembre 2026)
+Commandes : docker build -t msoa-orders:1.0 orders ; docker build -t msoa-gateway:1.0 gateway
+Conteneurs : docker run -d --name orders-test -p 8084:8084 -e AUTH_MODE=disabled -v orders-data-test:/data msoa-orders:1.0
+             docker run -d --name gateway-test -p 8080:8080 msoa-gateway:1.0
+
+===== DOCKER VERSION =====
+client 29.2.1 / server 29.2.1
+===== IMAGES =====
+msoa-orders:1.0  324MB
+msoa-gateway:1.0  234MB
+===== RUN =====
+Error response from daemon: No such container: orders-test
+Error response from daemon: No such container: gateway-test
+21fcfc12be6efccda43fbf3e358378d38357abfe9edc25471b6ed15315994746
+fd33532e2e1e0dcd087677900302cb0603d6bda8d5dda2477a8d3af95a227655
+===== ORDERS /health =====
+{"service":"orders","status":"UP"}  HTTP 200
+===== ORDERS /api/orders?userId=1 =====
+[]  HTTP 200
+===== ORDERS /api/orders (sans userId) =====
+{"message":"Query parameter userId is required"}  HTTP 400
+===== ORDERS /data =====
+total 32
+drwxr-xr-x 2 appuser appuser  4096 Dec  9 21:03 .
+drwxr-xr-x 1 root    root     4096 Dec  9 21:03 ..
+-rw-r--r-- 1 appuser appuser 24576 Dec  9 21:03 orders.db
+===== ORDERS /app (contenu) =====
+.
+..
+app
+main.py
+requirements.txt
+===== ORDERS fichiers interdits dans /app (doit etre vide) =====
+===== ORDERS utilisateur =====
+appuser
+===== GATEWAY /health =====
+{"service":"gateway","status":"UP"}  HTTP 200
+===== GATEWAY /registry/services =====
+{"services":{"auth-service":"http://auth:8081","catalog-service":"http://catalog:8082","inventory-service":"http://inventory:8083","orders-service":"http://orders:8084","payments-service":"http://payments:8085","shipping-service":"http://shipping:8086"}}  HTTP 200
+===== GATEWAY /inconnu =====
+{"message":"No route for /inconnu"}  HTTP 404
+===== GATEWAY /products (catalog absent) =====
+{"message":"Service unavailable: catalog-service"}  HTTP 503
+===== GATEWAY /app (contenu) =====
+.
+..
+main.py
+registry.docker.json
+registry.py
+requirements.txt
+===== GATEWAY fichiers interdits dans /app (doit etre vide) =====
+===== GATEWAY restart puis registre =====
+gateway-test
+{"services":{"auth-service":"http://auth:8081","catalog-service":"http://catalog:8082","inventory-service":"http://inventory:8083","orders-service":"http://orders:8084","payments-service":"http://payments:8085","shipping-service":"http://shipping:8086"}}  HTTP 200
+===== ETAT DES CONTENEURS =====
+gateway-test  Up 8 seconds (healthy)  0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+orders-test  Up 29 seconds (healthy)  0.0.0.0:8084->8084/tcp, [::]:8084->8084/tcp
+=== BUILD ET TESTS TERMINES ===
