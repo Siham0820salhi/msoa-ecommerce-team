@@ -173,7 +173,11 @@ class ShipmentConsumer:
                 )
                 logger.info("Waiting for messages. Press CTRL+C to stop.")
                 self._channel.start_consuming()
-            except AMQPError as exc:
+            except (AMQPError, OSError) as exc:
+                # OSError covers socket.gaierror: when this runs in a container
+                # the 'rabbitmq' hostname may not resolve yet during the first
+                # seconds of startup, and gaierror is NOT an AMQPError. Without
+                # it the consumer crashes instead of waiting for the broker.
                 if self._stopping:
                     break
                 logger.warning(

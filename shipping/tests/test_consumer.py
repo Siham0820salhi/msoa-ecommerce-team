@@ -380,3 +380,36 @@ def test_rest_still_works_after_consumer_created_a_shipment(client):
     response = client.get("/api/shipments/order/order-async")
     assert response.status_code == 200
     assert response.json()["status"] == "PREPARING"
+
+
+# --------------------------------------------------------------------------
+# LAB 6 regression: the consumer must survive a broker that is not up yet
+# --------------------------------------------------------------------------
+
+
+def test_consumer_retries_when_broker_hostname_does_not_resolve(monkeypatch):
+    """
+    In Docker the 'rabbitmq' hostname is briefly unresolvable while the broker
+    container starts. pika then raises socket.gaierror, which is NOT an
+    AMQPError: the reconnect loop used to let it escape and the consumer
+    process died instead of waiting. The loop must treat it as a transient
+    broker outage.
+    """
+    import socket
+
+    consumer = ShipmentConsumer()
+    attempts = {"n": 0}
+
+    def failing_connect():
+        attempts["n"] += 1
+        if attempts["n"] >= 3:
+            consumer._stopping = True  # let run() leave the loop
+        raise socket.gaierror(11001, "getaddrinfo failed")
+
+    monkeypatch.setattr(consumer, "connect", failing_connect)
+    monkeypatch.setattr("app.events.consumer.time.sleep", lambda _seconds: None)
+
+    # Must return instead of propagating gaierror.
+    consumer.run()
+
+    assert attempts["n"] >= 3, "the consumer should have retried, not crashed"
