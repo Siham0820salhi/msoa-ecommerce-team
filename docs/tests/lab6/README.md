@@ -191,18 +191,19 @@ tentative à l'autre, si bien qu'une boucle de reprise finit par aboutir.
 
 ---
 
-## 9. Captures restant à produire
+## 9. Captures
 
-Les résultats ci-dessus sont reproductibles avec les commandes des documents
-[`docs/lab6/payments.md`](../../lab6/payments.md) et
-[`docs/lab6/shipping.md`](../../lab6/shipping.md).
-
-| Test | Capture attendue |
+| Capture | Ce qu'elle montre |
 |---|---|
-| `docker images` : les deux images et leur taille | `Hasnae_images.png` |
-| `docker ps` : conteneurs `healthy` | `Hasnae_containers.png` |
-| Consommateur attendant puis rejoignant le courtier | `Hasnae_consumer_startup.png` |
-| Chaîne complète : paiement puis expédition | `Hasnae_end_to_end.png` |
-| Persistance après `docker rm -f` puis `run` | `Hasnae_persistence.png` |
-| Les 4 tests d'intégration au vert | `Hasnae_integration_tests.png` |
-| Dépôts publics sur Docker Hub | `Hasnae_dockerhub.png` |
+| `Hasnae_consumer_startup.png` | Le consommateur ne trouve pas le courtier (`AMQPConnectionError`), annonce `Reconnecting in 30s`, puis se connecte seul : `Consumer connected, queue shipment.requests (DLQ shipment.requests.dlq)`. Plus bas, deux expéditions créées et acquittées. |
+| `Hasnae_end_to_end.png` | `POST /api/payments` sur le conteneur Payments (8095), puis `GET /api/shipments/order/...` sur le conteneur Shipping (8086) : l'expédition existe, suivi `MSOA-NC9VZPAU`. Le message a traversé RabbitMQ. |
+| `Hasnae_integration_tests.png` | Les 4 tests d'intégration sur courtier réel, tous `PASSED`. Ils étaient ignorés depuis le LAB 4. |
+| `Hasnae_images.png` | Docker Desktop : l'image `hasnaeelmir/msoa-payments:1.0` étiquetée, 275,45 Mo. |
+
+La capture la plus importante est `Hasnae_consumer_startup.png` : elle montre,
+dans un vrai conteneur, le défaut corrigé pendant ce LAB. Sans la correction,
+le processus se serait arrêté sur la première erreur au lieu d'attendre le
+courtier.
+
+Captures encore souhaitables : les deux dépôts publics sur Docker Hub, et la
+vue des files dans l'interface RabbitMQ (`localhost:15672`, guest / guest).
