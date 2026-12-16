@@ -1,0 +1,15 @@
+# LAB 7 - Orders (Zineb ABRABRI)
+# Appelé par la gateway (http://orders-service:8084), Payments et Shipping.
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-service
+  labels:
+    app: orders
+spec:
+  type: ClusterIP
+  selector:
+    app: orders
+  ports:
+    - port: 8084
+      targetPort: 8084

@@ -1,0 +1,16 @@
+# LAB 7 - API Gateway (Zineb ABRABRI)
+# Point d'accès stable vers les 3 Pods de la gateway, à l'intérieur du cluster.
+# L'accès depuis la machine se fait par port-forward (Q4d) ou par NGINX (nginx.yaml).
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway-service
+  labels:
+    app: gateway
+spec:
+  type: ClusterIP
+  selector:
+    app: gateway
+  ports:
+    - port: 8080
+      targetPort: 8080

@@ -1,0 +1,79 @@
+# LAB 7 - Orders (Zineb ABRABRI)
+# Les hôtes des autres microservices sont les noms de leurs Services Kubernetes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-deployment
+  labels:
+    app: orders
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: orders
+  template:
+    metadata:
+      labels:
+        app: orders
+    spec:
+      containers:
+        - name: orders
+          image: zinebabrabri/msoa-orders:1.0
+          ports:
+            - containerPort: 8084
+          env:
+            - name: PORT
+              value: "8084"
+            - name: DATABASE_URL
+              value: "sqlite:////data/orders.db"
+            - name: AUTH_URL
+              value: "http://auth-service:8081"
+            - name: CATALOG_URL
+              value: "http://catalog-service:8082"
+            - name: INVENTORY_URL
+              value: "http://inventory-service:8083"
+            - name: SHIPPING_URL
+              value: "http://shipping-service:8086"
+            # À confirmer avec Siham : nom du Service qui expose le port gRPC 50051
+            - name: INVENTORY_GRPC_TARGET
+              value: "inventory-service:50051"
+            - name: KAFKA_BOOTSTRAP_SERVERS
+              value: "kafka-service:29092"
+            - name: AUTH_MODE
+              value: "remote"
+            - name: INTERNAL_API_KEY
+              value: "msoa-internal-dev-key"
+            - name: HTTP_TIMEOUT
+              value: "5"
+            - name: GRPC_TIMEOUT
+              value: "5"
+            - name: PAID_REQUIRES_SERVICE_KEY
+              value: "true"
+            - name: SHIPPING_CHECK_ON_CANCEL
+              value: "true"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8084
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8084
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          volumeMounts:
+            - name: orders-data
+              mountPath: /data
+      volumes:
+        # Dossier vide propre à chaque Pod : orders.db est créée au démarrage
+        - name: orders-data
+          emptyDir: {}
