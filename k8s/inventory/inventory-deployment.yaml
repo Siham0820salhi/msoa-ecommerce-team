@@ -1,0 +1,60 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-deployment
+  labels:
+    app: inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventory
+  template:
+    metadata:
+      labels:
+        app: inventory
+    spec:
+      containers:
+        - name: inventory-rest
+          image: sihamsalhi/msoa-inventory:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8083
+              name: rest
+          env:
+            - name: DB_PATH
+              value: /data/inventory.db
+          volumeMounts:
+            - name: inventory-storage
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8083
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+        - name: inventory-grpc
+          image: sihamsalhi/msoa-inventory:1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "grpc_server.py"]
+          ports:
+            - containerPort: 50051
+              name: grpc
+          env:
+            - name: DB_PATH
+              value: /data/inventory.db
+          volumeMounts:
+            - name: inventory-storage
+              mountPath: /data
+
+      volumes:
+        - name: inventory-storage
+          persistentVolumeClaim:
+            claimName: inventory-pvc

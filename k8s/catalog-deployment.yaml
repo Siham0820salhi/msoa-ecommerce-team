@@ -1,0 +1,62 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-deployment
+  labels:
+    app: catalog
+
+spec:
+  replicas: 3
+
+  selector:
+    matchLabels:
+      app: catalog
+
+  template:
+    metadata:
+      labels:
+        app: catalog
+
+    spec:
+      containers:
+        - name: catalog
+          image: sihamsalhi/msoa-catalog:1.0
+
+          ports:
+            - containerPort: 8082
+
+          env:
+            - name: DB_PATH
+              value: /data/catalog.db
+
+          volumeMounts:
+            - name: catalog-storage
+              mountPath: /data
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            initialDelaySeconds: 3
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8082
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+
+      volumes:
+        - name: catalog-storage
+          persistentVolumeClaim:
+            claimName: catalog-pvc

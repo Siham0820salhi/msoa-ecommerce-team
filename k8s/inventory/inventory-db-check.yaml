@@ -1,0 +1,17 @@
+﻿apiVersion: v1
+kind: Pod
+metadata:
+  name: inventory-db-check
+spec:
+  restartPolicy: Never
+  containers:
+    - name: check
+      image: python:3.11-slim
+      command: ["sh", "-c", "sleep 3600"]
+      volumeMounts:
+        - name: inventory-storage
+          mountPath: /data
+  volumes:
+    - name: inventory-storage
+      persistentVolumeClaim:
+        claimName: inventory-pvc
