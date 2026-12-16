@@ -1,0 +1,11 @@
+apiVersion: v1               # Q3a
+kind: Service                # Q3a
+metadata:
+  name: catalog-service      # Q3b
+spec:
+  type: ClusterIP            # Q3e : accessible seulement dans le cluster
+  selector:
+    app: catalog             # Q3c : même étiquette que les Pods
+  ports:
+    - port: 8082             # Q3d : port du Service
+      targetPort: 8082       # Q3d : port du conteneur

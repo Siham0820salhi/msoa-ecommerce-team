@@ -215,3 +215,13 @@ docker run -d --name orders -p 8084:8084 -e AUTH_MODE=disabled -v orders-data:/d
 | Persistance | créer une commande, `docker rm -f orders`, relancer le conteneur, relire la liste | la commande est toujours là |
 
 Ces tests ont été exécutés le 9 décembre 2026 sur l'image construite. Tous donnent le résultat attendu, et le conteneur est déclaré `healthy`. La sortie complète est dans `docs/tests/lab6/zineb-build-tests.txt`. Le test de persistance (dernière ligne) reste à faire dans Compose.
+
+### Captures (Zineb ABRABRI)
+
+Chaque capture porte mon nom dans le nom du fichier, dans le titre de la fenêtre et dans la dernière ligne affichée.
+
+| Question | Capture |
+|---|---|
+| Q9a : build de l'image | ![Build de l'image Orders](../tests/lab6/zineb-orders-build.png) |
+| Q9b et Q9c : conteneur et tests des endpoints | ![Conteneur Orders et tests](../tests/lab6/zineb-orders-container-tests.png) |
+| Q10a : publication sur Docker Hub | ![Publication sur Docker Hub](../tests/lab6/zineb-dockerhub-push.png) |
