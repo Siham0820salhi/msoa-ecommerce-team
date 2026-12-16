@@ -1,0 +1,11 @@
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.db
+docker-compose.yml
+test_producer.py
+.pytest_cache/
+.git/
+.env
+*.log

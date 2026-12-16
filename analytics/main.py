@@ -14,7 +14,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-DB_PATH = Path(__file__).parent / "analytics.db"
+DB_PATH = Path(
+    os.getenv("ANALYTICS_DB_PATH")
+    or os.getenv("DB_PATH")
+    or str(Path(__file__).parent / "analytics.db")
+)
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "ecommerce.events")
 KAFKA_GROUP_ID = os.getenv("KAFKA_GROUP_ID", "analytics")
@@ -36,6 +40,7 @@ def get_conn() -> sqlite3.Connection:
 
 def init_db() -> None:
     with db_lock:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = get_conn()
         try:
             conn.execute(
@@ -115,7 +120,6 @@ def apply_event(conn: sqlite3.Connection, data: dict, fallback_id: str) -> bool:
         (event_id, event_type, timestamp, json.dumps(payload), received_at),
     )
     if cur.rowcount == 0:
-        # Duplicate eventId -> ignore
         return False
 
     row = conn.execute("SELECT * FROM stats WHERE id = 1").fetchone()
@@ -218,7 +222,7 @@ def kafka_consumer_loop() -> None:
     while not stop_event.is_set():
         try:
             if consumer is None:
-                consumer = Consumer(
+                candidate = Consumer(
                     {
                         "bootstrap.servers": KAFKA_BOOTSTRAP,
                         "group.id": KAFKA_GROUP_ID,
@@ -226,7 +230,13 @@ def kafka_consumer_loop() -> None:
                         "enable.auto.commit": True,
                     }
                 )
-                consumer.subscribe([KAFKA_TOPIC])
+                candidate.list_topics(timeout=3.0)
+                candidate.subscribe([KAFKA_TOPIC])
+                consumer = candidate
+                print(
+                    f"[analytics] Connected to Kafka at {KAFKA_BOOTSTRAP}, topic='{KAFKA_TOPIC}'",
+                    flush=True,
+                )
 
             msg = consumer.poll(timeout=1.0)
             if msg is None:
@@ -234,11 +244,16 @@ def kafka_consumer_loop() -> None:
             if msg.error():
                 if msg.error().code() == KafkaError._PARTITION_EOF:
                     continue
+                print(f"[analytics] Kafka poll error: {msg.error()}", flush=True)
                 time.sleep(2.0)
                 continue
 
             process_kafka_message(msg)
-        except Exception:
+        except Exception as exc:
+            print(
+                f"[analytics] Kafka not ready ({exc}), retrying in 3s...",
+                flush=True,
+            )
             if consumer is not None:
                 try:
                     consumer.close()

@@ -1,4 +1,5 @@
 import os
+import shutil
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -13,7 +14,10 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-DB_PATH = Path(__file__).parent / "auth.db"
+DEFAULT_DB_PATH = Path(__file__).parent / "auth.db"
+DB_PATH = Path(
+    os.getenv("AUTH_DB_PATH") or os.getenv("DB_PATH") or str(DEFAULT_DB_PATH)
+)
 JWT_SECRET = os.getenv("JWT_SECRET", "msoa-ecommerce-auth-secret-key-2026")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24
@@ -37,9 +41,29 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
-def init_revoked_tokens_table() -> None:
+def init_db() -> None:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if (
+        not DB_PATH.exists()
+        and DEFAULT_DB_PATH.exists()
+        and DB_PATH.resolve() != DEFAULT_DB_PATH.resolve()
+    ):
+        shutil.copy2(DEFAULT_DB_PATH, DB_PATH)
+
     conn = get_conn()
     try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'CUSTOMER',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS revoked_tokens (
@@ -48,12 +72,27 @@ def init_revoked_tokens_table() -> None:
             )
             """
         )
+        count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        if count == 0:
+            demo_hash = bcrypt.hashpw(b"demo123", bcrypt.gensalt()).decode("utf-8")
+            conn.execute(
+                "INSERT INTO users (id, name, email, password_hash, role, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    "user-1",
+                    "Demo Customer",
+                    "demo@msoa.shop",
+                    demo_hash,
+                    "CUSTOMER",
+                    "2026-11-04T10:00:00Z",
+                ),
+            )
         conn.commit()
     finally:
         conn.close()
 
 
-init_revoked_tokens_table()
+init_db()
 
 
 class LoginRequest(BaseModel):
