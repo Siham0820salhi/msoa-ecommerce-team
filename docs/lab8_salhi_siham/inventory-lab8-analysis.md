@@ -2,9 +2,8 @@
 ## Analyse et réalisation du microservice Inventory
 
 **Étudiante :** Siham Salhi  
-**Service étudié :** Inventory  
+**Service étudié :** Inventory ,Catalog 
 **Projet :** MSOA E-commerce Demo  
-**Date :** Décembre 2026
 
 ---
 
