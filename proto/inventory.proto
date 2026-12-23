@@ -1,3 +1,4 @@
+
 syntax = "proto3";
 
 package inventory;
@@ -10,11 +11,12 @@ service InventoryService {
 
 message Item {
   int32 product_id = 1;
-  int32 quantity   = 2;
+  int32 quantity = 2;
 }
 
 message ItemsRequest {
   repeated Item items = 1;
+  string reservation_id = 2;
 }
 
 message CheckResponse {
@@ -22,6 +24,6 @@ message CheckResponse {
 }
 
 message ReserveResponse {
-  bool   success = 1;
+  bool success = 1;
   string message = 2;
 }

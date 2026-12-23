@@ -5,9 +5,8 @@ from concurrent import futures
 import grpc
 from pydantic import ValidationError
 
-import inventory_pb2
-import inventory_pb2_grpc
-from main import ApiError, Item, ItemsRequest, check, release, reserve
+from inventory import inventory_pb2, inventory_pb2_grpc
+from inventory.main import ApiError, Item, ItemsRequest, check, release, reserve
 
 PORT = 50051
 
@@ -20,9 +19,12 @@ GRPC_CODES = {
 
 def to_request(request) -> ItemsRequest:
     return ItemsRequest(
-        items=[Item(productId=i.product_id, quantity=i.quantity) for i in request.items]
+        items=[
+            Item(productId=i.product_id, quantity=i.quantity)
+            for i in request.items
+        ],
+        reservation_id=request.reservation_id or None,
     )
-
 
 class InventoryServicer(inventory_pb2_grpc.InventoryServiceServicer):
     def CheckStock(self, request, context):

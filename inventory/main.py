@@ -1,16 +1,20 @@
-import os
-import sqlite3
-from datetime import datetime, timezone
-from pathlib import Path
 
+import logging
+
+from psycopg.types.json import Jsonb
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-DB_PATH = Path(os.getenv("DB_PATH", Path(__file__).parent / "inventory.db"))
-app = FastAPI(title="Inventory Service", version="1.0.0")
+from inventory.database import get_conn
+from inventory.events import publish
+
+
+log = logging.getLogger("inventory")
+
+app = FastAPI(title="Inventory Service", version="2.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -20,7 +24,7 @@ app.add_middleware(
 )
 
 
-# ---------- Modèles ----------
+# ---------- Models ----------
 class Item(BaseModel):
     productId: int
     quantity: int = Field(gt=0)
@@ -28,9 +32,10 @@ class Item(BaseModel):
 
 class ItemsRequest(BaseModel):
     items: list[Item] = Field(min_length=1)
+    reservation_id: str | None = Field(default=None, min_length=1)
 
 
-# ---------- Erreurs (format {"message": ...} attendu par apiClient.js) ----------
+# ---------- Errors ----------
 class ApiError(Exception):
     def __init__(self, status: int, message: str):
         self.status = status
@@ -39,35 +44,41 @@ class ApiError(Exception):
 
 @app.exception_handler(ApiError)
 async def api_error_handler(request: Request, exc: ApiError):
-    return JSONResponse(status_code=exc.status, content={"message": exc.message})
+    return JSONResponse(
+        status_code=exc.status,
+        content={"message": exc.message},
+    )
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(
         status_code=400,
-        content={"message": "Invalid request: productId and quantity > 0 required"},
+        content={
+            "message": "Invalid request: productId and quantity > 0 required"
+        },
     )
 
 
-# ---------- Utilitaires ----------
-def get_conn() -> sqlite3.Connection:
-    # isolation_level=None : on gère les transactions nous-mêmes (BEGIN/COMMIT)
-    conn = sqlite3.connect(DB_PATH, timeout=10, isolation_level=None)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
+# ---------- Utilities ----------
 def merge_items(items: list[Item]) -> dict[int, int]:
-    """Fusionne les doublons : [{1,2},{1,3}] -> {1: 5}"""
+    """Merge duplicate product IDs."""
     merged: dict[int, int] = {}
-    for it in items:
-        merged[it.productId] = merged.get(it.productId, 0) + it.quantity
+
+    for item in items:
+        merged[item.productId] = (
+            merged.get(item.productId, 0) + item.quantity
+        )
+
     return merged
 
 
-def now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def event_items(wanted: dict[int, int]) -> list[dict]:
+    """Convert stock operations into an event payload."""
+    return [
+        {"productId": pid, "quantity": qty}
+        for pid, qty in wanted.items()
+    ]
 
 
 # ---------- Endpoints ----------
@@ -78,98 +89,206 @@ def health():
 
 @app.get("/api/inventory/{product_id}")
 def get_stock(product_id: int):
-    conn = get_conn()
-    try:
+    with get_conn() as conn:
         row = conn.execute(
-            "SELECT quantity FROM stock WHERE product_id = ?", (product_id,)
+            "SELECT quantity FROM stock WHERE product_id = %s",
+            (product_id,),
         ).fetchone()
-    finally:
-        conn.close()
 
     if row is None:
         raise ApiError(404, f"Unknown product: {product_id}")
+
     return {"productId": product_id, "stock": row["quantity"]}
 
 
 @app.post("/api/inventory/check")
 def check(req: ItemsRequest):
     wanted = merge_items(req.items)
-    conn = get_conn()
-    try:
+
+    with get_conn() as conn:
         for pid, qty in wanted.items():
             row = conn.execute(
-                "SELECT quantity FROM stock WHERE product_id = ?", (pid,)
+                "SELECT quantity FROM stock WHERE product_id = %s",
+                (pid,),
             ).fetchone()
+
             if row is None or row["quantity"] < qty:
                 return {"available": False}
-        return {"available": True}
-    finally:
-        conn.close()
+
+    return {"available": True}
+
 
 
 @app.post("/api/inventory/reserve")
 def reserve(req: ItemsRequest):
-    """Réservation ATOMIQUE : tout ou rien."""
+    """Atomic and idempotent stock reservation."""
     wanted = merge_items(req.items)
-    conn = get_conn()
-    try:
-        conn.execute("BEGIN IMMEDIATE")  # verrou en écriture : évite les courses
-        try:
-            # 1) Vérifier TOUS les produits avant de modifier quoi que ce soit
-            for pid, qty in wanted.items():
-                row = conn.execute(
-                    "SELECT quantity FROM stock WHERE product_id = ?", (pid,)
+    reservation_id = req.reservation_id
+
+    with get_conn() as conn:
+        if reservation_id:
+            inserted = conn.execute(
+                """
+                INSERT INTO reservations (reservation_id, items, status)
+                VALUES (%s, %s, 'RESERVED')
+                ON CONFLICT (reservation_id) DO NOTHING
+                RETURNING reservation_id
+                """,
+                (
+                    reservation_id,
+                    Jsonb({str(pid): qty for pid, qty in wanted.items()}),
+                ),
+            ).fetchone()
+
+            if inserted is None:
+                existing = conn.execute(
+                    """
+                    SELECT items, status
+                    FROM reservations
+                    WHERE reservation_id = %s
+                    FOR UPDATE
+                    """,
+                    (reservation_id,),
                 ).fetchone()
-                if row is None:
-                    raise ApiError(404, f"Unknown product: {pid}")
-                if row["quantity"] < qty:
+
+                stored = {
+                    int(pid): int(qty)
+                    for pid, qty in existing["items"].items()
+                }
+
+                if stored != wanted:
                     raise ApiError(
-                        409,
-                        f"Insufficient stock for product {pid} "
-                        f"(requested {qty}, available {row['quantity']})",
+                        409, "Reservation ID already used with different items"
                     )
-            # 2) Tout est OK : décrémenter
-            ts = now_iso()
-            for pid, qty in wanted.items():
-                conn.execute(
-                    "UPDATE stock SET quantity = quantity - ?, updated_at = ? "
-                    "WHERE product_id = ?",
-                    (qty, ts, pid),
+
+                if existing["status"] == "RELEASED":
+                    raise ApiError(
+                        409, "Reservation was already released"
+                    )
+
+                return {"success": True, "message": "Already reserved"}
+
+        # Lock and validate all products before updating any stock.
+        for pid in sorted(wanted):
+            row = conn.execute(
+                """
+                SELECT quantity FROM stock
+                WHERE product_id = %s
+                FOR UPDATE
+                """,
+                (pid,),
+            ).fetchone()
+
+            if row is None:
+                raise ApiError(404, f"Unknown product: {pid}")
+
+            if row["quantity"] < wanted[pid]:
+                raise ApiError(
+                    409,
+                    f"Insufficient stock for product {pid} "
+                    f"(requested {wanted[pid]}, available {row['quantity']})",
                 )
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
-    finally:
-        conn.close()
+
+        for pid, qty in wanted.items():
+            conn.execute(
+                """
+                UPDATE stock
+                SET quantity = quantity - %s, updated_at = now()
+                WHERE product_id = %s
+                """,
+                (qty, pid),
+            )
+
+    payload = {"items": event_items(wanted)}
+    if reservation_id:
+        payload["reservationId"] = reservation_id
+
+    publish(
+        event_type="StockReserved",
+        key=reservation_id or "inventory",
+        payload=payload,
+    )
+
     return {"success": True}
 
 
 @app.post("/api/inventory/release")
 def release(req: ItemsRequest):
-    """Remet le stock (annulation). Atomique aussi."""
+    """Atomic and idempotent stock compensation."""
     wanted = merge_items(req.items)
-    conn = get_conn()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        try:
-            for pid in wanted:
-                row = conn.execute(
-                    "SELECT 1 FROM stock WHERE product_id = ?", (pid,)
-                ).fetchone()
-                if row is None:
-                    raise ApiError(404, f"Unknown product: {pid}")
-            ts = now_iso()
-            for pid, qty in wanted.items():
-                conn.execute(
-                    "UPDATE stock SET quantity = quantity + ?, updated_at = ? "
-                    "WHERE product_id = ?",
-                    (qty, ts, pid),
+    reservation_id = req.reservation_id
+
+    with get_conn() as conn:
+        if reservation_id:
+            reservation = conn.execute(
+                """
+                SELECT items, status
+                FROM reservations
+                WHERE reservation_id = %s
+                FOR UPDATE
+                """,
+                (reservation_id,),
+            ).fetchone()
+
+            if reservation is None:
+                raise ApiError(404, "Unknown reservation")
+
+            stored = {
+                int(pid): int(qty)
+                for pid, qty in reservation["items"].items()
+            }
+
+            if stored != wanted:
+                raise ApiError(
+                    409, "Reservation ID does not match the requested items"
                 )
-            conn.execute("COMMIT")
-        except Exception:
-            conn.execute("ROLLBACK")
-            raise
-    finally:
-        conn.close()
+
+            if reservation["status"] == "RELEASED":
+                return {"success": True, "message": "Already released"}
+
+        # Lock and validate every product before restoring stock.
+        for pid in sorted(wanted):
+            row = conn.execute(
+                """
+                SELECT quantity FROM stock
+                WHERE product_id = %s
+                FOR UPDATE
+                """,
+                (pid,),
+            ).fetchone()
+
+            if row is None:
+                raise ApiError(404, f"Unknown product: {pid}")
+
+        for pid, qty in wanted.items():
+            conn.execute(
+                """
+                UPDATE stock
+                SET quantity = quantity + %s, updated_at = now()
+                WHERE product_id = %s
+                """,
+                (qty, pid),
+            )
+
+        if reservation_id:
+            conn.execute(
+                """
+                UPDATE reservations
+                SET status = 'RELEASED', updated_at = now()
+                WHERE reservation_id = %s
+                """,
+                (reservation_id,),
+            )
+
+    payload = {"items": event_items(wanted)}
+    if reservation_id:
+        payload["reservationId"] = reservation_id
+
+    publish(
+        event_type="StockReleased",
+        key=reservation_id or "inventory",
+        payload=payload,
+    )
+
     return {"success": True}
+
