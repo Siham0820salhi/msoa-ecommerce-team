@@ -1,6 +1,3 @@
-New-Item -ItemType Directory -Force .\docs\analysis | Out-Null
-
-@'
 # LAB 8 — Data Management in Microservices
 ## Analyse et réalisation du microservice Inventory
 
