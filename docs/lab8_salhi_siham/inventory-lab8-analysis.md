@@ -329,5 +329,4 @@ Les tests réalisés confirment le bon fonctionnement des scénarios de réserva
 
 
 ---
-**Fin du document — LAB 8 / Inventory**
-'@ | Set-Content -Path .\docs\analysis\inventory-lab8-analysis.md -Encoding UTF8
+
