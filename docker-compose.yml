@@ -18,6 +18,8 @@ services:
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
     volumes:
       - kafka-data:/var/lib/kafka/data
+    ports:
+      - "9092:9092"
     # ports:            # décommenter seulement pour lancer test_producer.py depuis l'hôte
     #   - "9092:9092"
     healthcheck:
@@ -42,7 +44,7 @@ services:
 
   # ---------- Microservices ----------
   auth:
-    image: IBTISSAM_DH/msoa-auth:1.0
+    image: ibtissam_dh/msoa-auth:1.0
     volumes:
       - auth-data:/data
     # variables d'environnement : à confirmer avec Ibtissam
@@ -52,20 +54,55 @@ services:
     volumes:
       - catalog-data:/data
 
-  inventory:
-    image: sihamsalhi/msoa-inventory:1.0
+  inventory-db:
+    image: postgres:16
     environment:
-      DB_PATH: /data/inventory.db
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: inventory_pw
+      POSTGRES_DB: inventory
     volumes:
-      - inventory-data:/data
+      - inventory-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory -d inventory"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  inventory:
+    build:
+      context: ./inventory
+      dockerfile: Dockerfile
+    image: sihamsalhi/msoa-inventory:lab8
+    environment:
+      DATABASE_URL: postgresql://inventory:inventory_pw@inventory-db:5432/inventory
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "8083:8083"
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
 
   inventory-grpc:
-    image: sihamsalhi/msoa-inventory:1.0
-    command: ["python", "grpc_server.py"]
+    build:
+      context: ./inventory
+      dockerfile: Dockerfile
+    image: sihamsalhi/msoa-inventory:lab8-grpc
+    command: ["python", "-m", "inventory.grpc_server"]
     environment:
-      DB_PATH: /data/inventory.db
-    volumes:
-      - inventory-data:/data
+      DATABASE_URL: postgresql://inventory:inventory_pw@inventory-db:5432/inventory
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    ports:
+      - "50051:50051"
+    depends_on:
+      inventory-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
 
   orders:
     image: zinebabrabri/msoa-orders:1.0
@@ -93,7 +130,7 @@ services:
         condition: service_started
 
   payments:
-    image: HASSNAA_DH/msoa-payments:1.0
+    image: hassnaa_dh/msoa-payments:1.0
     environment:
       ORDERS_URL: http://orders:8084            # noms des variables : à confirmer avec Hassnaa
       RABBITMQ_HOST: rabbitmq
@@ -108,7 +145,7 @@ services:
         condition: service_healthy
 
   shipping:
-    image: HASSNAA_DH/msoa-shipping:1.0
+    image: hassnaa_dh/msoa-shipping:1.0
     environment:
       ORDERS_URL: http://orders:8084            # noms des variables : à confirmer avec Hassnaa
       RABBITMQ_HOST: rabbitmq
@@ -123,7 +160,7 @@ services:
         condition: service_healthy
 
   analytics:
-    image: IBTISSAM_DH/msoa-analytics:1.0
+    image: ibtissam_dh/msoa-analytics:1.0
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092      # nom de variable : à confirmer avec Ibtissam
     ports:
@@ -170,6 +207,13 @@ services:
 
 volumes:
   kafka-data:
+    external: true
+    name: kafka-data
+
+  inventory-pg-data:
+    external: true
+    name: inventory-pg-data
+
   rabbitmq-data:
   auth-data:
   catalog-data:
@@ -178,3 +222,4 @@ volumes:
   payments-data:
   shipping-data:
   analytics-data:
+  
