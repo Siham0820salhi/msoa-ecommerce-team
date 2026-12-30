@@ -22,8 +22,20 @@ def grpc_inventory(monkeypatch, services):
     port = server.add_insecure_port('127.0.0.1:0')
     server.start()
     monkeypatch.setattr(config, 'INVENTORY_GRPC_TARGET', f'127.0.0.1:{port}')
-    monkeypatch.setattr(inventory_client, 'reserve', lambda items: inventory_client._invoke('ReserveStock', items))
-    monkeypatch.setattr(inventory_client, 'release', lambda items: inventory_client._invoke('ReleaseStock', items))
+    monkeypatch.setattr(
+        inventory_client,
+        'reserve',
+        lambda items, authorization=None: inventory_client._invoke(
+            'ReserveStock', items, authorization
+        ),
+    )
+    monkeypatch.setattr(
+        inventory_client,
+        'release',
+        lambda items, authorization=None: inventory_client._invoke(
+        'ReleaseStock', items, authorization
+        ),
+    )
     yield server
     server.stop(0).wait()
 

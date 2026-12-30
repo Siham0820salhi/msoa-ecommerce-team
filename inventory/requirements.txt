@@ -4,3 +4,4 @@ grpcio==1.85.4
 protobuf==7.36.2
 psycopg[binary]
 confluent-kafka
+PyJWT

@@ -107,7 +107,7 @@ def create_order(db: Session, data: OrderCreate, caller: Caller) -> Order:
     stock_items = [
         {"productId": line["productId"], "quantity": line["quantity"]} for line in lines
     ]
-    inventory_client.reserve(stock_items)
+    inventory_client.reserve(stock_items, caller.authorization)
 
     # 4) save the order; if that fails, compensate by releasing the stock
     now = _now()
@@ -140,7 +140,7 @@ def create_order(db: Session, data: OrderCreate, caller: Caller) -> Order:
         db.rollback()
         logger.exception("Could not save order, releasing the reserved stock")
         try:
-            inventory_client.release(stock_items)
+            inventory_client.release(stock_items, caller.authorization)
         except ApiError:
             logger.error("Compensation failed: stock %s must be released manually", stock_items)
         raise ApiError(500, "Could not save the order")
@@ -180,7 +180,10 @@ def cancel_order(db: Session, order_id: str, caller: Caller) -> Order:
         raise ApiError(409, "Order is already cancelled or being cancelled")
 
     try:
-        inventory_client.release(_stock_items(order))
+        inventory_client.release(
+            _stock_items(order),
+            caller.authorization,
+        )
     except ApiError:
         # Nothing was given back: undo the claim so the user can retry.
         db.query(Order).filter(Order.id == order.id).update(

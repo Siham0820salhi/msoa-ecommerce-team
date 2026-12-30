@@ -36,3 +36,10 @@ ORDERS_TIMEOUT = float(os.getenv("ORDERS_TIMEOUT", "2"))
 # Shared secret for service-to-service calls to Orders (its get_caller()
 # accepts X-Service-Key). Must match Orders' INTERNAL_API_KEY.
 INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "msoa-internal-dev-key")
+
+# ---------------------------------------------------------------------------
+# LAB 9 - API security (OAuth2 + internal service authentication)
+# ---------------------------------------------------------------------------
+JWT_SECRET = os.getenv("JWT_SECRET", "")
+ACCOUNTING_OAUTH_CLIENT_ID = os.getenv("ACCOUNTING_OAUTH_CLIENT_ID", "")
+JWT_ALGORITHM = "HS256"

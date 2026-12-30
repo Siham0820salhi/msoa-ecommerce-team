@@ -1,4 +1,5 @@
-﻿apiVersion: apps/v1
+﻿
+apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: inventory-deployment
@@ -24,6 +25,16 @@ spec:
           env:
             - name: DB_PATH
               value: /data/inventory.db
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: msoa-jwt-secrets
+                  key: JWT_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: msoa-internal-secrets
+                  key: INTERNAL_API_KEY
           volumeMounts:
             - name: inventory-storage
               mountPath: /data
@@ -43,13 +54,23 @@ spec:
         - name: inventory-grpc
           image: sihamsalhi/msoa-inventory:1.0
           imagePullPolicy: IfNotPresent
-          command: ["python", "grpc_server.py"]
+          command: ["python", "-m", "inventory.grpc_server"]
           ports:
             - containerPort: 50051
               name: grpc
           env:
             - name: DB_PATH
               value: /data/inventory.db
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: msoa-jwt-secrets
+                  key: JWT_SECRET
+            - name: INTERNAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: msoa-internal-secrets
+                  key: INTERNAL_API_KEY
           volumeMounts:
             - name: inventory-storage
               mountPath: /data

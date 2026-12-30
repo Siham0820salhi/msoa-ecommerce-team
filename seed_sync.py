@@ -22,11 +22,24 @@ PRODUCTS = [
 
 now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-# --- Catalog : uniquement catalog.db ---
+# --- Catalog : UPSERT des produits de demonstration ---
+# Ne jamais supprimer les produits ajoutes par les fournisseurs.
 conn = sqlite3.connect(ROOT / "catalog" / "catalog.db")
-conn.execute("DELETE FROM products")
+columns = {row[1] for row in conn.execute("PRAGMA table_info(products)")}
+if "supplier_id" not in columns:
+    conn.execute("ALTER TABLE products ADD COLUMN supplier_id TEXT")
+
 conn.executemany(
-    "INSERT INTO products (id, name, category, price, image, description) VALUES (?,?,?,?,?,?)",
+    """
+    INSERT INTO products (id, name, category, price, image, description)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        category = excluded.category,
+        price = excluded.price,
+        image = excluded.image,
+        description = excluded.description
+    """,
     [p[:6] for p in PRODUCTS],
 )
 conn.commit()

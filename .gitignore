@@ -28,3 +28,10 @@ demo_db/
 __pycache__/
 *.backup.db
 analytics/analytics.db
+
+# Lab 9 - mTLS private material
+certs/mtls/*.key
+certs/mtls/*.csr
+certs/mtls/*.srl
+# Local environment secrets
+.env
