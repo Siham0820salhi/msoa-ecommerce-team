@@ -42,7 +42,10 @@ spec:
             - name: AUTH_MODE
               value: "remote"
             - name: INTERNAL_API_KEY
-              value: "msoa-internal-dev-key"
+              valueFrom:
+                secretKeyRef:
+                  name: msoa-internal-secrets
+                  key: INTERNAL_API_KEY
             - name: HTTP_TIMEOUT
               value: "5"
             - name: GRPC_TIMEOUT

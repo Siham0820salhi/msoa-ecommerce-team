@@ -1,8 +1,12 @@
-import os
+﻿import os
 
-# LAB 4: keep the test suite completely broker-free. This must run BEFORE
-# app.config is imported, since the flag is read at import time.
+# LAB 4: keep tests broker-free.
 os.environ.setdefault("OUTBOX_PUBLISHER_ENABLED", "false")
+
+# LAB 9: isolated credentials used only by automated tests.
+os.environ.setdefault("JWT_SECRET", "payments-test-jwt-secret")
+os.environ.setdefault("ACCOUNTING_OAUTH_CLIENT_ID", "accounting-test-client")
+os.environ.setdefault("INTERNAL_API_KEY", "payments-test-internal-key")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,8 +16,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.database import Base, get_db
+from app.security import require_accounting_read, require_internal_service
 
-# In-memory SQLite with StaticPool so all connections share the same memory DB
 TEST_DATABASE_URL = "sqlite:///:memory:"
 
 test_engine = create_engine(
@@ -21,7 +25,11 @@ test_engine = create_engine(
     connect_args={"check_same_thread": False},
     poolclass=StaticPool,
 )
-TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+TestingSessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    bind=test_engine,
+)
 
 
 def override_get_db():
@@ -42,7 +50,27 @@ def setup_db():
 
 @pytest.fixture
 def client():
+    """Business regression tests: authentication dependencies are isolated."""
+    app.dependency_overrides.clear()
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[require_accounting_read] = (
+        lambda: "accounting-test-client"
+    )
+    app.dependency_overrides[require_internal_service] = lambda: True
+
     with TestClient(app) as c:
         yield c
+
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def secure_client():
+    """Security tests: use the real JWT and internal-key dependencies."""
+    app.dependency_overrides.clear()
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as c:
+        yield c
+
     app.dependency_overrides.clear()

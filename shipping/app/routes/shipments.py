@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends
+﻿from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.schemas.shipment import ShipmentCreate, ShipmentResponse, StatusUpdate
 from app.services import shipment_service
+from app.security import require_internal_service
 
 router = APIRouter(prefix="/api/shipments", tags=["shipments"])
 
@@ -19,10 +20,19 @@ def get_by_order_id(orderId: str, db: Session = Depends(get_db)):
 
 
 @router.post("", response_model=ShipmentResponse, status_code=201)
-def create_shipment(data: ShipmentCreate, db: Session = Depends(get_db)):
+def create_shipment(
+    data: ShipmentCreate,
+    db: Session = Depends(get_db),
+    authenticated: bool = Depends(require_internal_service),
+):
     return shipment_service.create_shipment(db, data)
 
 
 @router.patch("/{shipment_id}/status", response_model=ShipmentResponse)
-def update_status(shipment_id: str, body: StatusUpdate, db: Session = Depends(get_db)):
+def update_status(
+    shipment_id: str,
+    body: StatusUpdate,
+    db: Session = Depends(get_db),
+    authenticated: bool = Depends(require_internal_service),
+):
     return shipment_service.update_shipment_status(db, shipment_id, body.status)

@@ -11,10 +11,10 @@ from app.errors import ApiError
 
 @dataclass(frozen=True)
 class Caller:
-    """Who is calling Orders: an end user (user_id) or another trusted service."""
-
+    """Who is calling Orders."""
     user_id: Optional[str] = None
     is_service: bool = False
+    authorization: Optional[str] = None
 
 
 def get_caller(
@@ -35,4 +35,7 @@ def get_caller(
     if not authorization or not authorization.lower().startswith("bearer "):
         raise ApiError(401, "Authentication required")
     user = auth_client.verify_token(authorization)
-    return Caller(user_id=user["id"])
+    return Caller(
+        user_id=user["id"],
+        authorization=authorization,
+    )

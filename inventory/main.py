@@ -10,7 +10,8 @@ from pydantic import BaseModel, Field
 
 from inventory.database import get_conn
 from inventory.events import publish
-
+from fastapi import Depends
+from inventory.security import require_roles, require_scopes
 
 log = logging.getLogger("inventory")
 
@@ -29,6 +30,9 @@ class Item(BaseModel):
     productId: int
     quantity: int = Field(gt=0)
 
+
+class StockUpdateRequest(BaseModel):
+    quantity: int = Field(ge=0)
 
 class ItemsRequest(BaseModel):
     items: list[Item] = Field(min_length=1)
@@ -119,8 +123,62 @@ def check(req: ItemsRequest):
 
 
 
+@app.get("/api/inventory/partner/{product_id}")
+def partner_get_stock(
+    product_id: int,
+    caller: dict = Depends(require_scopes("inventory:read")),
+):
+    """Read stock for the external inventory partner."""
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT quantity FROM stock WHERE product_id = %s",
+            (product_id,),
+        ).fetchone()
+
+    if row is None:
+        raise ApiError(404, f"Unknown product: {product_id}")
+
+    return {
+        "productId": product_id,
+        "stock": row["quantity"],
+        "client_id": caller["client_id"],
+    }
+
+@app.put("/api/inventory/partner/{product_id}")
+def partner_update_stock(
+    product_id: int,
+    req: StockUpdateRequest,
+    caller: dict = Depends(require_scopes("inventory:write")),
+):
+    """Update stock quantity for the external inventory partner."""
+
+    with get_conn() as conn:
+        row = conn.execute(
+            """
+            UPDATE stock
+            SET quantity = %s, updated_at = now()
+            WHERE product_id = %s
+            RETURNING quantity
+            """,
+            (req.quantity, product_id),
+        ).fetchone()
+
+    if row is None:
+        raise ApiError(404, f"Unknown product: {product_id}")
+
+    return {
+        "success": True,
+        "productId": product_id,
+        "stock": row["quantity"],
+        "client_id": caller["client_id"],
+    }
+
 @app.post("/api/inventory/reserve")
-def reserve(req: ItemsRequest):
+def reserve(
+    req: ItemsRequest,
+    caller: dict = Depends(require_roles("ADMIN", "SERVICE")),
+):
     """Atomic and idempotent stock reservation."""
     wanted = merge_items(req.items)
     reservation_id = req.reservation_id
@@ -213,7 +271,10 @@ def reserve(req: ItemsRequest):
 
 
 @app.post("/api/inventory/release")
-def release(req: ItemsRequest):
+def release(
+    req: ItemsRequest,
+    caller: dict = Depends(require_roles("ADMIN", "SERVICE")),
+):
     """Atomic and idempotent stock compensation."""
     wanted = merge_items(req.items)
     reservation_id = req.reservation_id

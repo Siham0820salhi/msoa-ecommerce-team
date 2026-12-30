@@ -45,7 +45,7 @@ class FakeInventory:
         self.down = False
         self.fail_release = False
 
-    def reserve(self, items):
+    def reserve(self, items, authorization=None):
         if self.down:
             raise ApiError(503, "Inventory service unavailable")
         wanted = {}
@@ -63,7 +63,7 @@ class FakeInventory:
         for pid, qty in wanted.items():
             self.stock[pid] -= qty
 
-    def release(self, items):
+    def release(self, items, authorization=None):
         if self.down or self.fail_release:
             raise ApiError(502, "Inventory could not release the stock")
         self.release_calls += 1

@@ -1,3 +1,4 @@
+﻿
 name: msoa
 
 services:
@@ -20,19 +21,17 @@ services:
       - kafka-data:/var/lib/kafka/data
     ports:
       - "9092:9092"
-    # ports:            # décommenter seulement pour lancer test_producer.py depuis l'hôte
-    #   - "9092:9092"
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
-      interval: 10s
-      timeout: 10s
+      interval: 15s
+      timeout: 30s
       retries: 12
-      start_period: 20s
+      start_period: 30s
 
   rabbitmq:
     image: rabbitmq:3-management
     ports:
-      - "15672:15672"      # interface d'administration (démonstration)
+      - "15672:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -44,13 +43,28 @@ services:
 
   # ---------- Microservices ----------
   auth:
-    image: ibtissam_dh/msoa-auth:1.0
+    build:
+      context: ./auth
+      dockerfile: Dockerfile
+    image: ibtissamessadiki/msoa-auth:1.0
+    environment:
+      AUTH_DB_PATH: /data/auth.db
+      JWT_SECRET: ${JWT_SECRET:-msoa-ecommerce-auth-secret-key-2026}
+      INVENTORY_OAUTH_CLIENT_ID: ${INVENTORY_OAUTH_CLIENT_ID:-inventory-partner-01}
+      INVENTORY_OAUTH_CLIENT_SECRET: ${INVENTORY_OAUTH_CLIENT_SECRET:?Set INVENTORY_OAUTH_CLIENT_SECRET in .env}
+      ACCOUNTING_OAUTH_CLIENT_ID: ${ACCOUNTING_OAUTH_CLIENT_ID}
+      ACCOUNTING_OAUTH_CLIENT_SECRET: ${ACCOUNTING_OAUTH_CLIENT_SECRET}
+      SUPPLIER_OAUTH_CLIENT_ID: ${SUPPLIER_OAUTH_CLIENT_ID}
+      SUPPLIER_OAUTH_CLIENT_SECRET: ${SUPPLIER_OAUTH_CLIENT_SECRET}
     volumes:
       - auth-data:/data
-    # variables d'environnement : à confirmer avec Ibtissam
-
   catalog:
+    build: ./catalog
     image: sihamsalhi/msoa-catalog:1.0
+    environment:
+      DB_PATH: /data/catalog.db
+      JWT_SECRET: ${JWT_SECRET:-msoa-ecommerce-auth-secret-key-2026}
+      SUPPLIER_OAUTH_CLIENT_ID: ${SUPPLIER_OAUTH_CLIENT_ID}
     volumes:
       - catalog-data:/data
 
@@ -77,6 +91,8 @@ services:
     environment:
       DATABASE_URL: postgresql://inventory:inventory_pw@inventory-db:5432/inventory
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:-msoa-ecommerce-auth-secret-key-2026}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-msoa-internal-dev-key}
     ports:
       - "8083:8083"
     depends_on:
@@ -95,8 +111,15 @@ services:
     environment:
       DATABASE_URL: postgresql://inventory:inventory_pw@inventory-db:5432/inventory
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      JWT_SECRET: ${JWT_SECRET:-msoa-ecommerce-auth-secret-key-2026}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-msoa-internal-dev-key}
+      MTLS_CERT_DIR: /run/mtls 
     ports:
       - "50051:50051"
+    volumes:
+      - ./certs/mtls/ca.crt:/run/mtls/ca.crt:ro
+      - ./certs/mtls/inventory-server.crt:/run/mtls/inventory-server.crt:ro
+      - ./certs/mtls/inventory-server.key:/run/mtls/inventory-server.key:ro
     depends_on:
       inventory-db:
         condition: service_healthy
@@ -105,6 +128,9 @@ services:
     restart: unless-stopped
 
   orders:
+    build:
+      context: ./orders
+      dockerfile: Dockerfile
     image: zinebabrabri/msoa-orders:1.0
     environment:
       DATABASE_URL: sqlite:////data/orders.db
@@ -114,9 +140,13 @@ services:
       SHIPPING_URL: http://shipping:8086
       INVENTORY_GRPC_TARGET: inventory-grpc:50051
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      INTERNAL_API_KEY: msoa-internal-dev-key
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-msoa-internal-dev-key}
+      MTLS_CERT_DIR: /run/mtls
     volumes:
       - orders-data:/data
+      - ./certs/mtls/ca.crt:/run/mtls/ca.crt:ro
+      - ./certs/mtls/orders-client.crt:/run/mtls/orders-client.crt:ro
+      - ./certs/mtls/orders-client.key:/run/mtls/orders-client.key:ro
     depends_on:
       kafka:
         condition: service_healthy
@@ -130,12 +160,17 @@ services:
         condition: service_started
 
   payments:
-    image: hassnaa_dh/msoa-payments:1.0
+    build:
+      context: ./payments
+      dockerfile: Dockerfile
+    image: hasnaeelmir/msoa-payments:1.0
     environment:
-      ORDERS_URL: http://orders:8084            # noms des variables : à confirmer avec Hassnaa
+      ORDERS_URL: http://orders:8084
       RABBITMQ_HOST: rabbitmq
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      INTERNAL_API_KEY: msoa-internal-dev-key
+      JWT_SECRET: ${JWT_SECRET:-msoa-ecommerce-auth-secret-key-2026}
+      ACCOUNTING_OAUTH_CLIENT_ID: ${ACCOUNTING_OAUTH_CLIENT_ID}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-msoa-internal-dev-key}
     volumes:
       - payments-data:/data
     depends_on:
@@ -145,12 +180,15 @@ services:
         condition: service_healthy
 
   shipping:
-    image: hassnaa_dh/msoa-shipping:1.0
+    build:
+      context: ./shipping
+      dockerfile: Dockerfile
+    image: hasnaeelmir/msoa-shipping:1.0
     environment:
-      ORDERS_URL: http://orders:8084            # noms des variables : à confirmer avec Hassnaa
+      ORDERS_URL: http://orders:8084
       RABBITMQ_HOST: rabbitmq
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      INTERNAL_API_KEY: msoa-internal-dev-key
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-msoa-internal-dev-key}
     volumes:
       - shipping-data:/data
     depends_on:
@@ -159,12 +197,32 @@ services:
       kafka:
         condition: service_healthy
 
-  analytics:
-    image: ibtissam_dh/msoa-analytics:1.0
+  shipping-consumer:
+    image: hasnaeelmir/msoa-shipping:1.0
+    command: ["python", "consumer_main.py"]
     environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092      # nom de variable : à confirmer avec Ibtissam
+      ORDERS_URL: http://orders:8084
+      RABBITMQ_HOST: rabbitmq
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-msoa-internal-dev-key}
+    volumes:
+      - shipping-data:/data
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      disable: true
+
+  analytics:
+    image: ibtissamessadiki/msoa-analytics:1.0
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      ANALYTICS_DB_PATH: /data/analytics.db
     ports:
-      - "8087:8087"        # tableau de bord non routé par la gateway (démonstration)
+      - "8087:8087"
     volumes:
       - analytics-data:/data
     depends_on:
@@ -174,7 +232,7 @@ services:
   gateway:
     image: zinebabrabri/msoa-gateway:1.0
     ports:
-      - "8080:8080"        # SEUL point d'entrée applicatif pour le frontend
+      - "8080:8080"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 5s
@@ -182,7 +240,7 @@ services:
       retries: 10
       start_period: 5s
 
-  # Enregistre les services dans le registre de la gateway, puis s'arrête
+  # ---------- Gateway Registry ----------
   registry-init:
     image: curlimages/curl:8.10.1
     restart: "on-failure:5"
@@ -222,4 +280,5 @@ volumes:
   payments-data:
   shipping-data:
   analytics-data:
-  
+
+

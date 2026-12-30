@@ -1,4 +1,5 @@
 import os
+import hmac
 import shutil
 import sqlite3
 import uuid
@@ -7,7 +8,7 @@ from pathlib import Path
 
 import bcrypt
 import jwt
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Form
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -21,6 +22,30 @@ DB_PATH = Path(
 JWT_SECRET = os.getenv("JWT_SECRET", "msoa-ecommerce-auth-secret-key-2026")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24
+
+# OAuth 2.0 - external service clients
+OAUTH_TOKEN_EXPIRE_MINUTES = 15
+
+OAUTH_CLIENTS = {
+    "inventory": {
+        "client_id": os.getenv("INVENTORY_OAUTH_CLIENT_ID", ""),
+        "client_secret": os.getenv("INVENTORY_OAUTH_CLIENT_SECRET", ""),
+        "scopes": {"inventory:read", "inventory:write"},
+    },
+    "accounting": {
+        "client_id": os.getenv("ACCOUNTING_OAUTH_CLIENT_ID", ""),
+        "client_secret": os.getenv("ACCOUNTING_OAUTH_CLIENT_SECRET", ""),
+        "scopes": {"payments:read"},
+    },
+    "supplier": {
+        "client_id": os.getenv("SUPPLIER_OAUTH_CLIENT_ID", ""),
+        "client_secret": os.getenv("SUPPLIER_OAUTH_CLIENT_SECRET", ""),
+        "scopes": {
+            "catalog:product:create",
+            "catalog:product:update",
+        },
+    },
+}
 
 app = FastAPI(title="Auth Service", version="1.0.0")
 
@@ -146,6 +171,84 @@ def create_token(user: dict) -> str:
         "exp": int((now + timedelta(hours=JWT_EXPIRE_HOURS)).timestamp()),
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+@app.post("/api/auth/oauth/token")
+def oauth_token(
+    grant_type: str = Form(...),
+    client_id: str = Form(...),
+    client_secret: str = Form(...),
+    scope: str = Form(...),
+):
+    """OAuth 2.0 Client Credentials token endpoint."""
+
+    if grant_type != "client_credentials":
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported grant_type",
+        )
+
+    client_config = next(
+        (
+            config
+            for config in OAUTH_CLIENTS.values()
+            if config["client_id"]
+            and hmac.compare_digest(client_id, config["client_id"])
+        ),
+        None,
+    )
+
+    if client_config is None or not client_config["client_secret"]:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid client credentials",
+        )
+
+    if not hmac.compare_digest(
+        client_secret,
+        client_config["client_secret"],
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid client credentials",
+        )
+
+    requested_scopes = set(scope.split())
+
+    if (
+        not requested_scopes
+        or not requested_scopes.issubset(client_config["scopes"])
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid or unsupported scope",
+        )
+
+    now = datetime.now(timezone.utc)
+    granted_scope = " ".join(sorted(requested_scopes))
+
+    payload = {
+        "sub": client_id,
+        "client_id": client_id,
+        "scope": granted_scope,
+        "iat": int(now.timestamp()),
+        "exp": int(
+            (now + timedelta(minutes=OAUTH_TOKEN_EXPIRE_MINUTES)).timestamp()
+        ),
+    }
+
+    access_token = jwt.encode(
+        payload,
+        JWT_SECRET,
+        algorithm=JWT_ALGORITHM,
+    )
+
+    return {
+        "access_token": access_token,
+        "token_type": "Bearer",
+        "expires_in": OAUTH_TOKEN_EXPIRE_MINUTES * 60,
+        "scope": granted_scope,
+    }
 
 
 def public_user(row: sqlite3.Row | dict) -> dict:
