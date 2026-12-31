@@ -22,6 +22,9 @@ def grpc_inventory(monkeypatch, services):
     port = server.add_insecure_port('127.0.0.1:0')
     server.start()
     monkeypatch.setattr(config, 'INVENTORY_GRPC_TARGET', f'127.0.0.1:{port}')
+    # gRPC logic test with a plaintext test server; mTLS itself is tested in test_lab9.py
+    # and end to end with docker compose (docs/lab9/zineb.md)
+    monkeypatch.setattr(config, 'MTLS_ENABLED', False)
     monkeypatch.setattr(
         inventory_client,
         'reserve',

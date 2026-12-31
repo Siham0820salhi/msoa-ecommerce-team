@@ -131,9 +131,11 @@ services:
     build:
       context: ./orders
       dockerfile: Dockerfile
-    image: zinebabrabri/msoa-orders:1.0
+    image: zinebabrabri/msoa-orders:lab9
     environment:
       DATABASE_URL: sqlite:////data/orders.db
+      AUTH_MODE: local
+      JWT_SECRET: ${JWT_SECRET:-msoa-ecommerce-auth-secret-key-2026}
       AUTH_URL: http://auth:8081
       CATALOG_URL: http://catalog:8082
       INVENTORY_URL: http://inventory:8083
