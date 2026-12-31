@@ -1,4 +1,6 @@
-# LAB 7 - Orders (Zineb ABRABRI)
+# LAB 7 - Orders (Zineb ABRABRI) ; LAB 9 : JWT local, Secrets, mTLS vers Inventory
+# Secrets à créer avant le déploiement (commandes dans docs/lab9/zineb.md) :
+#   msoa-jwt-secrets, msoa-internal-secrets, orders-mtls
 # Les hôtes des autres microservices sont les noms de leurs Services Kubernetes.
 apiVersion: apps/v1
 kind: Deployment
@@ -18,7 +20,7 @@ spec:
     spec:
       containers:
         - name: orders
-          image: zinebabrabri/msoa-orders:1.0
+          image: zinebabrabri/msoa-orders:lab9
           ports:
             - containerPort: 8084
           env:
@@ -34,13 +36,22 @@ spec:
               value: "http://inventory-service:8083"
             - name: SHIPPING_URL
               value: "http://shipping-service:8086"
-            # À confirmer avec Siham : nom du Service qui expose le port gRPC 50051
             - name: INVENTORY_GRPC_TARGET
               value: "inventory-service:50051"
+            # Le certificat serveur d'Inventory est émis pour "inventory-grpc"
+            - name: MTLS_SERVER_NAME
+              value: "inventory-grpc"
+            - name: MTLS_CERT_DIR
+              value: "/run/mtls"
             - name: KAFKA_BOOTSTRAP_SERVERS
               value: "kafka-service:29092"
             - name: AUTH_MODE
-              value: "remote"
+              value: "local"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: msoa-jwt-secrets
+                  key: JWT_SECRET
             - name: INTERNAL_API_KEY
               valueFrom:
                 secretKeyRef:
@@ -76,7 +87,13 @@ spec:
           volumeMounts:
             - name: orders-data
               mountPath: /data
+            - name: orders-mtls
+              mountPath: /run/mtls
+              readOnly: true
       volumes:
+        - name: orders-mtls
+          secret:
+            secretName: orders-mtls
         # Dossier vide propre à chaque Pod : orders.db est créée au démarrage
         - name: orders-data
           emptyDir: {}

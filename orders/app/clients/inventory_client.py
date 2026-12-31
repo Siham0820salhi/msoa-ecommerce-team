@@ -17,6 +17,28 @@ _CODES = {
     grpc.StatusCode.PERMISSION_DENIED: 403,
 }
 
+def _mtls_credentials():
+    """LAB 9: Orders presents its client certificate and trusts only the team CA."""
+    cert_dir = Path(config.MTLS_CERT_DIR)
+    try:
+        return grpc.ssl_channel_credentials(
+            root_certificates=(cert_dir / "ca.crt").read_bytes(),
+            private_key=(cert_dir / "orders-client.key").read_bytes(),
+            certificate_chain=(cert_dir / "orders-client.crt").read_bytes(),
+        )
+    except OSError as exc:
+        raise ApiError(503, "Inventory unavailable: mTLS certificates are missing") from exc
+
+
+def _channel():
+    if config.MTLS_ENABLED:
+        options = []
+        if config.MTLS_SERVER_NAME:
+            options.append(("grpc.ssl_target_name_override", config.MTLS_SERVER_NAME))
+        return grpc.secure_channel(config.INVENTORY_GRPC_TARGET, _mtls_credentials(), options=options)
+    return grpc.insecure_channel(config.INVENTORY_GRPC_TARGET)
+
+
 
 def _invoke(method, items, authorization=None):
     if not authorization:
@@ -35,24 +57,13 @@ def _invoke(method, items, authorization=None):
     except (ValueError, TypeError, OverflowError) as exc:
         raise ApiError(400, "Invalid inventory items") from exc
 
-    metadata = (
-        ("authorization", authorization),
-        ("x-service-key", config.INTERNAL_API_KEY),
-    )
+    # The user's JWT is forwarded only when there is one (a service caller has none).
+    metadata = [("x-service-key", config.INTERNAL_API_KEY)]
+    if authorization:
+        metadata.append(("authorization", authorization))
 
     try:
-        cert_dir = Path(os.getenv("MTLS_CERT_DIR", "/run/mtls"))
-
-        credentials = grpc.ssl_channel_credentials(
-            root_certificates=(cert_dir / "ca.crt").read_bytes(),
-            private_key=(cert_dir / "orders-client.key").read_bytes(),
-            certificate_chain=(cert_dir / "orders-client.crt").read_bytes(),
-        )
-
-        with grpc.secure_channel(
-            config.INVENTORY_GRPC_TARGET,
-            credentials,
-        ) as channel:
+        with _channel() as channel:
             rpc = channel.unary_unary(
                 "/inventory.InventoryService/" + method,
                 request_serializer=pb.ItemsRequest.SerializeToString,

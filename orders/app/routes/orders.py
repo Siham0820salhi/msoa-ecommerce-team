@@ -20,7 +20,7 @@ def list_orders(
 ):
     if not userId:
         raise ApiError(400, "Query parameter userId is required")
-    if not caller.is_service and caller.user_id != userId:
+    if not caller.is_service and not caller.is_admin and caller.user_id != userId:
         raise ApiError(403, "You can only list your own orders")
     return [order_service.to_response(o) for o in order_service.list_orders(db, userId)]
 

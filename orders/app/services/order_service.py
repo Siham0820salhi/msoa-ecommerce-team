@@ -56,8 +56,8 @@ def get_order_or_404(db: Session, order_id: str) -> Order:
 
 
 def assert_access(caller: Caller, order: Order) -> None:
-    """An order is only visible to its owner (services are trusted)."""
-    if caller.is_service:
+    """An order is visible to its owner and to administrators (services are trusted)."""
+    if caller.is_service or caller.is_admin:
         return
     if caller.user_id != order.user_id:
         raise ApiError(403, "You do not have access to this order")
