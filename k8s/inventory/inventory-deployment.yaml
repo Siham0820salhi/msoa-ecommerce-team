@@ -19,6 +19,13 @@ spec:
         - name: inventory-rest
           image: sihamsalhi/msoa-inventory:1.0
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
           ports:
             - containerPort: 8083
               name: rest
@@ -52,8 +59,15 @@ spec:
             periodSeconds: 10
 
         - name: inventory-grpc
-          image: sihamsalhi/msoa-inventory:1.0
+          image: sihamsalhi/msoa-inventory:lab8-grpc
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 200m
+              memory: 128Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
           command: ["python", "-m", "inventory.grpc_server"]
           ports:
             - containerPort: 50051
@@ -71,11 +85,19 @@ spec:
                 secretKeyRef:
                   name: msoa-internal-secrets
                   key: INTERNAL_API_KEY
+            - name: MTLS_CERT_DIR
+              value: /run/mtls
           volumeMounts:
             - name: inventory-storage
               mountPath: /data
+            - name: inventory-mtls
+              mountPath: /run/mtls
+              readOnly: true
 
       volumes:
         - name: inventory-storage
           persistentVolumeClaim:
             claimName: inventory-pvc
+        - name: inventory-mtls
+          secret:
+            secretName: inventory-mtls
