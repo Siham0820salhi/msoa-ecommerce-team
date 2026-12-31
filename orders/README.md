@@ -5,7 +5,8 @@ FastAPI microservice that creates and manages customer orders in the MSOA E-comm
 ## Overview
 - **Port**: 8084
 - **Database**: SQLite (`orders.db`, created automatically at startup, never committed)
-- **Technology**: FastAPI, SQLAlchemy 2.0, Pydantic v2, Uvicorn, httpx
+- **Technology**: FastAPI, SQLAlchemy 2.0, Pydantic v2, Uvicorn, httpx, gRPC, PyJWT
+- **Docker image**: [`zinebabrabri/msoa-orders`](https://hub.docker.com/r/zinebabrabri/msoa-orders) (`1.0` = LAB 6, `lab9` = current version)
 - **Swagger**: [http://localhost:8084/docs](http://localhost:8084/docs)
 - **Contract**: `docs/contract/03_orders.md`
 
@@ -23,7 +24,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8084 --reload
 Recommended start order: Auth, Catalog, Inventory, **Orders**, Payments, Shipping, then `npm run dev`.
 Then, in `src/config/backend.js`, set `ORDERS: "rest"` only when the service is tested.
 
-> Auth not ready yet? Start with `AUTH_MODE=disabled` (development only, no authentication at all).
+> `AUTH_MODE=local` needs `JWT_SECRET`, the same secret as Auth. `AUTH_MODE=disabled` is for development only (no authentication at all).
 
 ## Configuration (`.env`)
 
@@ -33,7 +34,11 @@ Then, in `src/config/backend.js`, set `ORDERS: "rest"` only when the service is 
 | `PORT` | `8084` | Port |
 | `AUTH_URL` / `CATALOG_URL` / `INVENTORY_URL` / `SHIPPING_URL` | `localhost:8081 / 8082 / 8083 / 8086` | Services called by Orders |
 | `HTTP_TIMEOUT` | `5` | Timeout (seconds) of calls to other services |
-| `AUTH_MODE` | `remote` | `remote` = validate the token with Auth. `disabled` = **dev only** |
+| `AUTH_MODE` | `local` | `local` = validate the JWT inside Orders (LAB 9). `remote` = ask Auth `/api/auth/me` (before LAB 9). `disabled` = **dev only** |
+| `JWT_SECRET` | *(none)* | HS256 secret shared with Auth. Without it, protected requests answer `503` |
+| `INVENTORY_GRPC_TARGET` | `localhost:50051` | Inventory gRPC server |
+| `MTLS_ENABLED` / `MTLS_CERT_DIR` | `true` / `/run/mtls` | mTLS to Inventory: `ca.crt`, `orders-client.crt`, `orders-client.key` |
+| `MTLS_SERVER_NAME` | *(empty)* | Name in the Inventory certificate when the address differs (Kubernetes: `inventory-grpc`) |
 | `INTERNAL_API_KEY` | `msoa-internal-dev-key` | Secret sent by Payments / Shipping in `X-Service-Key` |
 | `PAID_REQUIRES_SERVICE_KEY` | `true` | Only Payments may set an order to `PAID` |
 | `SHIPPING_CHECK_ON_CANCEL` | `true` | Ask Shipping before cancelling a `PAID` order |
@@ -89,7 +94,7 @@ PAID            -> CANCELLED   (only if the parcel has not left)
 
 | Caller | Header | Rights |
 |---|---|---|
-| End user (frontend) | `Authorization: Bearer <token>` | Create / read / cancel **own** orders, set `SHIPPED` / `DELIVERED` on own orders |
+| End user (frontend) | `Authorization: Bearer <token>` | Create / read / cancel **own** orders, set `SHIPPED` / `DELIVERED` on own orders. `ADMIN` can read and cancel any order |
 | Payments, Shipping | `X-Service-Key: <INTERNAL_API_KEY>` | Read any order, set `PAID` (Payments), `SHIPPED` / `DELIVERED` (Shipping) |
 
 ## Examples
@@ -122,10 +127,10 @@ Stock refused (`409`): `{"message":"Insufficient stock for product 5 (requested 
 
 | Orders calls | Endpoint | When |
 |---|---|---|
-| Auth | `GET /api/auth/me` | Every protected request: validates the token and the `userId` |
+| Auth | none since LAB 9 | The JWT is validated inside Orders (`AUTH_MODE=local`). With `AUTH_MODE=remote`: `GET /api/auth/me` on every protected request |
 | Catalog | `GET /products/{id}` | Order creation: real name and price, computes `total` |
-| Inventory | `POST /api/inventory/reserve` | Order creation (atomic). `409` -> order not created |
-| Inventory | `POST /api/inventory/release` | Authorized cancellation, **once** per order |
+| Inventory | gRPC `ReserveStock` (mTLS) | Order creation (atomic). `409` -> order not created |
+| Inventory | gRPC `ReleaseStock` (mTLS) | Authorized cancellation, **once** per order |
 | Shipping | `GET /api/shipments/order/{orderId}` | Cancelling a `PAID` order: refused if the shipment is beyond `PREPARING` |
 
 | Called by | Endpoint | What it must send |
@@ -153,4 +158,11 @@ The checked-in protobuf descriptor is derived from the shared proto. To regenera
 
 Kafka: `localhost:9092`, topic `ecommerce.events`, key orderId. OrderCreated and OrderCancelled are published after database commit. Broker failure is logged and does not roll back orders; events may be lost during outages (no outbox required by this lab). The JSON includes the repository contract fields plus eventType, timestamp and payload.orderId aliases requested by Analytics in the group message. Confirm these additive aliases with the team before merging if strict schema validation is enabled.
 
-Real broker verification (repository root): `docker exec msoa-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ecommerce.events --from-beginning --property print.key=true`. Create and cancel an order via the existing frontend or API. Capture the stock before/after, HTTP 409 for excessive quantity, HTTP 503 with Inventory stopped, and Kafka events. Save captures under docs/tests/lab4/. Local test output is already provided there; real team services and Kafka broker were not available in the preparation environment.
+Real broker verification (repository root): `docker exec msoa-kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ecommerce.events --from-beginning --property print.key=true`. Create and cancel an order via the existing frontend or API. Capture the stock before/after, HTTP 409 for excessive quantity, HTTP 503 with Inventory stopped, and Kafka events. Save captures under docs/tests/lab4/.
+
+## LAB 9 — Security (Zineb)
+
+- **JWT**: validated locally (HS256 signature, `exp`, required claims `sub`, `role`, `exp`, role `CUSTOMER` or `ADMIN`). No call to Auth per request. OAuth client tokens (no user role) are refused.
+- **Authorization**: decided in Orders (owner or `ADMIN`; `PAID` only with the Payments service key). Calls that bypass the Gateway get the same checks.
+- **mTLS to Inventory**: Orders presents `orders-client.crt` and trusts only the team CA. A missing certificate gives `503`.
+- Tests: `tests/test_lab9.py`. Report and captures: `docs/lab9/zineb.md`, `docs/tests/lab9/` in the team repository.
