@@ -48,6 +48,8 @@ Plutôt que de reconstruire l'image, le nouveau registre est placé dans une **C
 | `AUTH_MODE` | `remote` |
 | `INTERNAL_API_KEY` | `msoa-internal-dev-key` |
 
+> **Mise à jour au LAB 9.** Ce tableau décrit la configuration du LAB 7. Depuis le LAB 9, `k8s/orders/deployment.yaml` utilise l'image `zinebabrabri/msoa-orders:lab9`, `AUTH_MODE=local` avec `JWT_SECRET` lu dans le Secret `msoa-jwt-secrets`, `INTERNAL_API_KEY` lu dans le Secret `msoa-internal-secrets`, et les certificats mTLS du Secret `orders-mtls` (voir `docs/lab9/zineb.md`).
+
 ---
 
 ## PARTIE I : Analyse
@@ -307,6 +309,8 @@ flowchart LR
 ---
 
 ## Limites
+
+- **Noms NGINX communs avec Catalog.** `k8s/gateway/nginx.yaml` et `k8s/catalog/nginx.yaml` utilisent tous les deux une ConfigMap `nginx-config` et un Service `nginx-service`. Le LAB 7 étant individuel, chacune a déployé dans son propre cluster Docker Desktop. Pour les déployer ensemble dans un même cluster, il faut les appliquer dans deux namespaces différents (`kubectl apply -n gateway ...` et `-n catalog ...`), sinon le second remplace le premier.
 
 - **Orders : chaque réplica a sa propre base SQLite.** Avec 3 Pods, il y a 3 bases `orders.db` séparées (un `emptyDir` par Pod). Une commande créée sur un Pod n'est pas visible depuis les deux autres, et les données d'un Pod disparaissent quand il est supprimé. En production, il faudrait une base partagée (PostgreSQL) ou un StatefulSet avec un volume persistant.
 - **Gateway : registre en mémoire dans chaque réplica.** Un `POST /registry/register` envoyé à travers le Service n'arrive qu'à **un seul** Pod. Pour changer une adresse, il faut modifier la ConfigMap puis lancer `kubectl rollout restart deployment/gateway-deployment`.
