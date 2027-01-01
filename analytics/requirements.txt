@@ -1,3 +1,5 @@
 fastapi
 uvicorn
 confluent-kafka
+python-multipart
+PyJWT

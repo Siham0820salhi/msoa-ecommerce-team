@@ -8,16 +8,24 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+import jwt
 from confluent_kafka import Consumer, KafkaError, TopicPartition
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-DB_PATH = Path(__file__).parent / "analytics.db"
+DB_PATH = Path(
+    os.getenv("ANALYTICS_DB_PATH")
+    or os.getenv("DB_PATH")
+    or str(Path(__file__).parent / "analytics.db")
+)
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "ecommerce.events")
 KAFKA_GROUP_ID = os.getenv("KAFKA_GROUP_ID", "analytics")
+
+JWT_SECRET = os.getenv("JWT_SECRET", "msoa-ecommerce-auth-secret-key-2026")
+JWT_ALGORITHM = "HS256"
 
 db_lock = threading.Lock()
 stop_event = threading.Event()
@@ -36,6 +44,7 @@ def get_conn() -> sqlite3.Connection:
 
 def init_db() -> None:
     with db_lock:
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         conn = get_conn()
         try:
             conn.execute(
@@ -115,7 +124,6 @@ def apply_event(conn: sqlite3.Connection, data: dict, fallback_id: str) -> bool:
         (event_id, event_type, timestamp, json.dumps(payload), received_at),
     )
     if cur.rowcount == 0:
-        # Duplicate eventId -> ignore
         return False
 
     row = conn.execute("SELECT * FROM stats WHERE id = 1").fetchone()
@@ -218,7 +226,7 @@ def kafka_consumer_loop() -> None:
     while not stop_event.is_set():
         try:
             if consumer is None:
-                consumer = Consumer(
+                candidate = Consumer(
                     {
                         "bootstrap.servers": KAFKA_BOOTSTRAP,
                         "group.id": KAFKA_GROUP_ID,
@@ -226,7 +234,9 @@ def kafka_consumer_loop() -> None:
                         "enable.auto.commit": True,
                     }
                 )
-                consumer.subscribe([KAFKA_TOPIC])
+                candidate.list_topics(timeout=3.0)
+                candidate.subscribe([KAFKA_TOPIC])
+                consumer = candidate
 
             msg = consumer.poll(timeout=1.0)
             if msg is None:
@@ -273,6 +283,20 @@ def read_summary_from_db() -> dict:
     }
 
 
+def verify_jwt_token(authorization: str | None = Header(default=None)):
+    """Validation JWT locale pour sécuriser les rapports Analytics (LAB 9)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authorization token required")
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="Token has been expired")
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Invalid token")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global consumer_thread
@@ -286,7 +310,7 @@ async def lifespan(app: FastAPI):
         consumer_thread.join(timeout=3.0)
 
 
-app = FastAPI(title="Analytics Service", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Analytics Service (Secured)", version="2.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -302,6 +326,11 @@ async def validation_handler(request: Request, exc: RequestValidationError):
     return JSONResponse(status_code=400, content={"message": "Invalid request"})
 
 
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(status_code=exc.status_code, content={"message": str(exc.detail)})
+
+
 @app.exception_handler(Exception)
 async def generic_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"message": "Internal server error"})
@@ -313,12 +342,12 @@ def health():
 
 
 @app.get("/api/analytics/summary")
-def get_summary():
+def get_summary(user: dict = Depends(verify_jwt_token)):
     return read_summary_from_db()
 
 
 @app.get("/api/analytics/events")
-def get_events():
+def get_events(user: dict = Depends(verify_jwt_token)):
     with db_lock:
         conn = get_conn()
         try:
@@ -342,7 +371,7 @@ def get_events():
 
 
 @app.post("/api/analytics/replay")
-def replay_events():
+def replay_events(user: dict = Depends(verify_jwt_token)):
     replay_consumer = Consumer(
         {
             "bootstrap.servers": KAFKA_BOOTSTRAP,

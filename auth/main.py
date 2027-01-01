@@ -1,11 +1,11 @@
 import os
-import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 import bcrypt
 import jwt
+import psycopg2
+import psycopg2.extras
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,12 +13,18 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
-DB_PATH = Path(__file__).parent / "auth.db"
+# Configuration PostgreSQL stricte (pas de SQLite)
+PG_HOST = os.getenv("PG_HOST", "localhost")
+PG_PORT = int(os.getenv("PG_PORT", 5432))
+PG_DB = os.getenv("PG_DB", "auth_db")
+PG_USER = os.getenv("PG_USER", "postgres")
+PG_PASSWORD = os.getenv("PG_PASSWORD", "postgres")
+
 JWT_SECRET = os.getenv("JWT_SECRET", "msoa-ecommerce-auth-secret-key-2026")
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24
 
-app = FastAPI(title="Auth Service", version="1.0.0")
+app = FastAPI(title="Auth Service (PostgreSQL)", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,29 +37,45 @@ app.add_middleware(
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.row_factory = sqlite3.Row
+def get_conn():
+    conn = psycopg2.connect(
+        host=PG_HOST, port=PG_PORT, dbname=PG_DB,
+        user=PG_USER, password=PG_PASSWORD
+    )
     return conn
 
 
-def init_revoked_tokens_table() -> None:
+def init_db() -> None:
     conn = get_conn()
+    cur = conn.cursor()
     try:
-        conn.execute(
+        cur.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id VARCHAR(255) PRIMARY KEY,
+                name VARCHAR(255) NOT NULL,
+                email VARCHAR(255) NOT NULL UNIQUE,
+                password_hash VARCHAR(255) NOT NULL,
+                role VARCHAR(50) NOT NULL DEFAULT 'CUSTOMER',
+                created_at VARCHAR(50) NOT NULL
+            )
+            """
+        )
+        cur.execute(
             """
             CREATE TABLE IF NOT EXISTS revoked_tokens (
                 token TEXT PRIMARY KEY,
-                revoked_at TEXT NOT NULL
+                revoked_at VARCHAR(50) NOT NULL
             )
             """
         )
         conn.commit()
     finally:
+        cur.close()
         conn.close()
 
 
-init_revoked_tokens_table()
+init_db()
 
 
 class LoginRequest(BaseModel):
@@ -109,7 +131,7 @@ def create_token(user: dict) -> str:
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
-def public_user(row: sqlite3.Row | dict) -> dict:
+def public_user(row) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -120,7 +142,7 @@ def public_user(row: sqlite3.Row | dict) -> dict:
 
 @app.get("/health")
 def health():
-    return {"service": "auth", "status": "UP"}
+    return {"service": "auth", "status": "UP", "database": "PostgreSQL"}
 
 
 @app.post("/api/auth/register", status_code=201)
@@ -139,11 +161,13 @@ def register(payload: RegisterRequest):
         raise HTTPException(status_code=400, detail="Password must be at least 4 characters")
 
     conn = get_conn()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
-        existing = conn.execute(
-            "SELECT id FROM users WHERE LOWER(email) = ?",
+        cur.execute(
+            "SELECT id FROM users WHERE LOWER(email) = %s",
             (email,),
-        ).fetchone()
+        )
+        existing = cur.fetchone()
         if existing is not None:
             raise HTTPException(status_code=409, detail="Email already registered")
 
@@ -152,13 +176,14 @@ def register(payload: RegisterRequest):
         role = "CUSTOMER"
         created_at = utc_now_iso()
 
-        conn.execute(
+        cur.execute(
             "INSERT INTO users (id, name, email, password_hash, role, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
+            "VALUES (%s, %s, %s, %s, %s, %s)",
             (user_id, name, email, hashed, role, created_at),
         )
         conn.commit()
     finally:
+        cur.close()
         conn.close()
 
     return {
@@ -179,12 +204,15 @@ def login(payload: LoginRequest):
         raise HTTPException(status_code=400, detail="Email and password are required")
 
     conn = get_conn()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
-        row = conn.execute(
-            "SELECT id, name, email, password_hash, role FROM users WHERE LOWER(email) = ?",
+        cur.execute(
+            "SELECT id, name, email, password_hash, role FROM users WHERE LOWER(email) = %s",
             (email,),
-        ).fetchone()
+        )
+        row = cur.fetchone()
     finally:
+        cur.close()
         conn.close()
 
     if row is None or not verify_password(password, row["password_hash"]):
@@ -203,11 +231,13 @@ def me(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)
     token = credentials.credentials
 
     conn = get_conn()
+    cur = conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
     try:
-        revoked = conn.execute(
-            "SELECT token FROM revoked_tokens WHERE token = ?",
+        cur.execute(
+            "SELECT token FROM revoked_tokens WHERE token = %s",
             (token,),
-        ).fetchone()
+        )
+        revoked = cur.fetchone()
         if revoked is not None:
             raise HTTPException(status_code=401, detail="Token has been revoked")
 
@@ -220,11 +250,13 @@ def me(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token payload")
 
-        row = conn.execute(
-            "SELECT id, name, email, role FROM users WHERE id = ?",
+        cur.execute(
+            "SELECT id, name, email, role FROM users WHERE id = %s",
             (user_id,),
-        ).fetchone()
+        )
+        row = cur.fetchone()
     finally:
+        cur.close()
         conn.close()
 
     if row is None:
@@ -238,13 +270,15 @@ def logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_sch
     if credentials and credentials.credentials:
         token = credentials.credentials
         conn = get_conn()
+        cur = conn.cursor()
         try:
-            conn.execute(
-                "INSERT OR IGNORE INTO revoked_tokens (token, revoked_at) VALUES (?, ?)",
+            cur.execute(
+                "INSERT INTO revoked_tokens (token, revoked_at) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                 (token, utc_now_iso()),
             )
             conn.commit()
         finally:
+            cur.close()
             conn.close()
 
     return {"success": True}
